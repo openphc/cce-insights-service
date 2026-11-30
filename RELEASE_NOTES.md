@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+### Spring Boot 4 upgrade
+
+The service now runs on Spring Boot 4.0.10. The REST API and its JSON do not change.
+
+- Spring Boot 4.0.10 (Spring Framework 7). Gradle 9.9.3. JUnit 6.
+- Jackson 3. The service keeps Jackson 2's defaults (`spring.jackson.use-jackson2-defaults`),
+  so property order and the other JSON output stay the same.
+- Logstash Logback Encoder 9.0 (the version built on Jackson 3).
+- Renamed starters: `spring-boot-starter-web` is now `spring-boot-starter-webmvc`. The
+  `@WebMvcTest` tests use the new `spring-boot-starter-webmvc-test`.
+
 ### Global date filter uses clinical time (all pages except Ingestion)
 
 `startDate` / `endDate` now select data by when it clinically happened, not when the system
