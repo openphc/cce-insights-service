@@ -19,8 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 @RestController
 @RequestMapping("/v1/insights/lookups")
@@ -58,7 +58,7 @@ public class LookupController {
                 JsonNode node = objectMapper.readTree(pd.getDefinition());
                 JsonNode titleNode = node.get("title");
                 if (titleNode != null && !titleNode.isNull()) {
-                    return titleNode.asText();
+                    return titleNode.asString();
                 }
             }
         } catch (Exception ignored) {

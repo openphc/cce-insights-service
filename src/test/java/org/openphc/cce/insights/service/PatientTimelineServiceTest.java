@@ -1,6 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.domain.entity.MatcherEventLog;
@@ -69,7 +70,7 @@ class PatientTimelineServiceTest {
         when(dailyKpiRepository.getFacilityReference()).thenReturn(List.of());
         service = new PatientTimelineService(protocolInstanceRepository, stepInstanceRepository,
                 mock(StepGroupInstanceRepository.class), protocolDefinitionRepository, deviationRepository, matcherEventLogRepository,
-                dailyKpiRepository, new ObjectMapper());
+                dailyKpiRepository, JsonMapper.builderWithJackson2Defaults().build());
 
         ProtocolInstance instance = ProtocolInstance.builder()
                 .id(PROTOCOL_INSTANCE_ID)

@@ -2,8 +2,8 @@ package org.openphc.cce.insights.web.controller;
 
 import org.openphc.cce.insights.web.dto.GroupPathEntryDto;
 import org.openphc.cce.insights.service.StepGroupPathService;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.openphc.cce.insights.domain.entity.Deviation;
@@ -117,11 +117,11 @@ public class PatientController {
                     JsonNode root = objectMapper.readTree(pd.getDefinition());
                     JsonNode titleNode = root.get("title");
                     if (titleNode != null && !titleNode.isNull()) {
-                        protocolTitle = titleNode.asText();
+                        protocolTitle = titleNode.asString();
                     } else {
                         JsonNode nameNode = root.get("name");
                         if (nameNode != null && !nameNode.isNull()) {
-                            protocolTitle = nameNode.asText();
+                            protocolTitle = nameNode.asString();
                         }
                     }
                     JsonNode artifactsNode = root.get("relatedArtifact");
@@ -129,16 +129,16 @@ public class PatientController {
                         relatedArtifacts = new ArrayList<>();
                         for (JsonNode artifact : artifactsNode) {
                             Map<String, Object> artMap = new LinkedHashMap<>();
-                            if (artifact.has("type")) artMap.put("type", artifact.get("type").asText());
-                            if (artifact.has("label")) artMap.put("label", artifact.get("label").asText());
-                            if (artifact.has("display")) artMap.put("display", artifact.get("display").asText());
-                            if (artifact.has("url")) artMap.put("url", artifact.get("url").asText());
+                            if (artifact.has("type")) artMap.put("type", artifact.get("type").asString());
+                            if (artifact.has("label")) artMap.put("label", artifact.get("label").asString());
+                            if (artifact.has("display")) artMap.put("display", artifact.get("display").asString());
+                            if (artifact.has("url")) artMap.put("url", artifact.get("url").asString());
                             if (artifact.has("extension") && artifact.get("extension").isArray()) {
                                 List<Map<String, String>> extensions = new ArrayList<>();
                                 for (JsonNode ext : artifact.get("extension")) {
                                     Map<String, String> extMap = new LinkedHashMap<>();
-                                    if (ext.has("url")) extMap.put("url", ext.get("url").asText());
-                                    if (ext.has("valueCode")) extMap.put("valueCode", ext.get("valueCode").asText());
+                                    if (ext.has("url")) extMap.put("url", ext.get("url").asString());
+                                    if (ext.has("valueCode")) extMap.put("valueCode", ext.get("valueCode").asString());
                                     extensions.add(extMap);
                                 }
                                 artMap.put("extension", extensions);
@@ -379,8 +379,8 @@ public class PatientController {
     private void collectStepTitles(JsonNode actionNodes, Map<String, String> titles) {
         if (actionNodes == null || !actionNodes.isArray()) return;
         for (JsonNode action : actionNodes) {
-            String id = action.has("id") ? action.get("id").asText() : null;
-            String title = action.has("title") ? action.get("title").asText() : null;
+            String id = action.has("id") ? action.get("id").asString() : null;
+            String title = action.has("title") ? action.get("title").asString() : null;
             if (id != null && title != null) {
                 titles.putIfAbsent(id, title);
             }

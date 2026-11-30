@@ -1,6 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.domain.entity.ProtocolDefinition;
 import org.openphc.cce.insights.domain.repository.MatcherEventLogRepository;
@@ -47,7 +48,7 @@ class ProtocolGroupAnalyticsTest {
                         """)
                 .build()));
         service = new ProtocolAnalyticsService(definitionRepository, mock(ProtocolInstanceRepository.class),
-                stepInstanceRepository, mock(MatcherEventLogRepository.class), new ObjectMapper());
+                stepInstanceRepository, mock(MatcherEventLogRepository.class), JsonMapper.builderWithJackson2Defaults().build());
     }
 
     @Test

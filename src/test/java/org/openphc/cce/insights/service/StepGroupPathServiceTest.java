@@ -1,6 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.domain.entity.ProtocolDefinition;
 import org.openphc.cce.insights.domain.entity.ProtocolInstance;
@@ -61,7 +62,7 @@ class StepGroupPathServiceTest {
                         """)
                 .build()));
         service = new StepGroupPathService(stepInstanceRepository, groupInstanceRepository, definitionRepository,
-                new ObjectMapper());
+                JsonMapper.builderWithJackson2Defaults().build());
     }
 
     @Test
