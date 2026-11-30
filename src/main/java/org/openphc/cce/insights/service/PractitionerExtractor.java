@@ -1,6 +1,6 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Extracts a Practitioner reference/display pair directly from a FHIR resource body.
@@ -49,9 +49,9 @@ final class PractitionerExtractor {
 
     private static PractitionerRef fromReference(JsonNode node) {
         if (node == null) return null;
-        String ref = node.has("reference") ? node.get("reference").asText(null) : null;
+        String ref = node.has("reference") ? node.get("reference").asString(null) : null;
         if (ref == null || !ref.startsWith("Practitioner/")) return null;
-        String display = node.has("display") ? node.get("display").asText(null) : null;
+        String display = node.has("display") ? node.get("display").asString(null) : null;
         return new PractitionerRef(ref, display);
     }
 }

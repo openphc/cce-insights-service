@@ -1,6 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.domain.entity.ProtocolDefinition;
 import org.openphc.cce.insights.domain.repository.ProtocolDefinitionRepository;
@@ -32,7 +33,7 @@ class ProtocolActionOrderTest {
                         ] }
                         """).build()));
         ProtocolAnalyticsService service = new ProtocolAnalyticsService(protocolDefinitionRepository,
-                mock(ProtocolInstanceRepository.class), mock(StepInstanceRepository.class), new ObjectMapper());
+                mock(ProtocolInstanceRepository.class), mock(StepInstanceRepository.class), JsonMapper.builderWithJackson2Defaults().build());
 
         List<ActionOrderEntryDto> order = service.getActionOrder(protocolDefinitionId);
 
