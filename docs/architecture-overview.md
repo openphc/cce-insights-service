@@ -90,20 +90,21 @@ graph TB
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 3.4.x |
-| Build tool | Gradle | 8.x |
+| Framework | Spring Boot | 4.0.x |
+| JSON | Jackson | 3 (kept on Jackson 2 defaults, so the JSON output does not change) |
+| Build tool | Gradle | 9.x |
 | Database | ClickHouse | (deployed via deploy-scripts) |
 | DB access | jOOQ | 3.19.x (type-safe SQL, no ORM) |
 | DB driver | ClickHouse JDBC | 0.8.3 |
 | Observability | Micrometer + Prometheus | (Spring Boot managed) |
-| Logging | Logstash Logback Encoder | 7.4 |
-| Testing | JUnit 5, MockMvc (`@WebMvcTest`) | |
+| Logging | Logstash Logback Encoder | 9.0 |
+| Testing | JUnit 6, MockMvc (`@WebMvcTest`) | |
 
 ### Key Gradle Dependencies
 
 ```groovy
 // Spring Boot starters
-implementation 'org.springframework.boot:spring-boot-starter-web'
+implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 implementation 'org.springframework.boot:spring-boot-starter-jdbc'
 implementation 'org.springframework.boot:spring-boot-starter-jooq'
 implementation 'org.springframework.boot:spring-boot-starter-actuator'
@@ -118,7 +119,7 @@ implementation 'com.github.ben-manes.caffeine:caffeine'
 
 // Observability
 implementation 'io.micrometer:micrometer-registry-prometheus'
-implementation 'net.logstash.logback:logstash-logback-encoder:7.4'
+implementation 'net.logstash.logback:logstash-logback-encoder:9.0'
 
 // jOOQ code generator (build-time only)
 jooqGenerator 'com.clickhouse:clickhouse-jdbc:0.8.3'
