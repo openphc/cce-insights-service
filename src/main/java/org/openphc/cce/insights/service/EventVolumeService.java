@@ -1,7 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.openphc.cce.insights.domain.repository.MatcherEventLogRepository;
@@ -144,7 +144,7 @@ public class EventVolumeService {
                 JsonNode root = objectMapper.readTree(dataJson);
                 PractitionerExtractor.PractitionerRef found = PractitionerExtractor.extract(root);
                 if (found == null) continue;
-                String resourceType = root.has("resourceType") ? root.get("resourceType").asText(null) : null;
+                String resourceType = root.has("resourceType") ? root.get("resourceType").asString(null) : null;
                 rows.add(new Object[]{found.reference(), found.display(), resourceType, 1L});
             } catch (Exception e) {
                 log.debug("Failed to parse resource body for practitioner extraction: {}", e.getMessage());

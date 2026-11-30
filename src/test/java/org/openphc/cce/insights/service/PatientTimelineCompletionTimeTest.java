@@ -1,6 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.domain.entity.MatcherEventLog;
@@ -45,7 +46,7 @@ class PatientTimelineCompletionTimeTest {
     private final MatcherEventLogRepository eventLogs = mock(MatcherEventLogRepository.class);
 
     private final PatientTimelineService service = new PatientTimelineService(
-            protocolInstances, stepInstances, protocolDefinitions, deviations, eventLogs, new ObjectMapper());
+            protocolInstances, stepInstances, protocolDefinitions, deviations, eventLogs, JsonMapper.builderWithJackson2Defaults().build());
 
     private final UUID definitionId = UUID.randomUUID();
     private final UUID instanceId = UUID.randomUUID();
