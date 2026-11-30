@@ -1,6 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.domain.entity.Deviation;
@@ -79,7 +80,7 @@ class PatientTimelineStepGroupsTest {
         DeviationRepository deviationRepository = mock(DeviationRepository.class);
         service = new PatientTimelineService(protocolInstanceRepository, stepInstanceRepository,
                 stepGroupInstanceRepository, protocolDefinitionRepository, deviationRepository,
-                mock(MatcherEventLogRepository.class), new ObjectMapper());
+                mock(MatcherEventLogRepository.class), JsonMapper.builderWithJackson2Defaults().build());
 
         when(protocolInstanceRepository.findByPatientId(PATIENT_ID)).thenReturn(List.of(ProtocolInstance.builder()
                 .id(PROTOCOL_INSTANCE_ID)
