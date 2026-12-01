@@ -70,7 +70,7 @@ class PatientTimelineServiceTest {
         when(dailyKpiRepository.getFacilityReference()).thenReturn(List.of());
         service = new PatientTimelineService(protocolInstanceRepository, stepInstanceRepository,
                 mock(StepGroupInstanceRepository.class), protocolDefinitionRepository, deviationRepository, matcherEventLogRepository,
-                dailyKpiRepository, JsonMapper.builderWithJackson2Defaults().build());
+                dailyKpiRepository, JsonMapper.builder().build());
 
         ProtocolInstance instance = ProtocolInstance.builder()
                 .id(PROTOCOL_INSTANCE_ID)

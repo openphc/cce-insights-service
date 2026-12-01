@@ -82,7 +82,7 @@ class PatientTimelineStepGroupsTest {
         DailyKpiRepository dailyKpiRepository = mock(DailyKpiRepository.class);
         service = new PatientTimelineService(protocolInstanceRepository, stepInstanceRepository,
                 stepGroupInstanceRepository, protocolDefinitionRepository, deviationRepository,
-                mock(MatcherEventLogRepository.class), dailyKpiRepository, JsonMapper.builderWithJackson2Defaults().build());
+                mock(MatcherEventLogRepository.class), dailyKpiRepository, JsonMapper.builder().build());
 
         when(protocolInstanceRepository.findByPatientId(PATIENT_ID)).thenReturn(List.of(ProtocolInstance.builder()
                 .id(PROTOCOL_INSTANCE_ID)
