@@ -90,7 +90,7 @@ graph TB
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 4.0.x |
+| Framework | Spring Boot | 4.2.x |
 | JSON | Jackson | 3, with Jackson 3's defaults (JSON fields in A-Z order; on read, `null` for a number or true/false field and extra content after the JSON are rejected) |
 | Build tool | Gradle | 9.x |
 | Database | ClickHouse | (deployed via deploy-scripts) |
