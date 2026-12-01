@@ -47,7 +47,7 @@ class ProtocolGroupAnalyticsTest {
                         """)
                 .build()));
         service = new ProtocolAnalyticsService(definitionRepository, mock(ProtocolInstanceRepository.class),
-                stepInstanceRepository, JsonMapper.builderWithJackson2Defaults().build());
+                stepInstanceRepository, JsonMapper.builder().build());
     }
 
     @Test

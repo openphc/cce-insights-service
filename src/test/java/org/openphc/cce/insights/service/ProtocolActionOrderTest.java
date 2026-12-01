@@ -33,7 +33,7 @@ class ProtocolActionOrderTest {
                         ] }
                         """).build()));
         ProtocolAnalyticsService service = new ProtocolAnalyticsService(protocolDefinitionRepository,
-                mock(ProtocolInstanceRepository.class), mock(StepInstanceRepository.class), JsonMapper.builderWithJackson2Defaults().build());
+                mock(ProtocolInstanceRepository.class), mock(StepInstanceRepository.class), JsonMapper.builder().build());
 
         List<ActionOrderEntryDto> order = service.getActionOrder(protocolDefinitionId);
 
