@@ -97,7 +97,7 @@ graph TB
 | DB access | jOOQ | 3.21.x (type-safe SQL, no ORM; code generator on 3.19) |
 | DB driver | ClickHouse JDBC | 0.8.3 |
 | Observability | Micrometer + Prometheus | (Spring Boot managed) |
-| Logging | Logstash Logback Encoder | 9.0 |
+| Logging | Spring Boot structured logging (format `logstash`) | (Spring Boot managed) |
 | Testing | JUnit 6, MockMvc (`@WebMvcTest`) | |
 
 ### Key Gradle Dependencies
@@ -117,9 +117,8 @@ runtimeOnly 'org.apache.httpcomponents.client5:httpclient5'
 implementation 'org.springframework.boot:spring-boot-starter-cache'
 implementation 'com.github.ben-manes.caffeine:caffeine'
 
-// Observability
+// Observability (JSON logs use Spring Boot's own structured logging)
 implementation 'io.micrometer:micrometer-registry-prometheus'
-implementation 'net.logstash.logback:logstash-logback-encoder:9.0'
 
 // jOOQ code generator (build-time only)
 jooqGenerator 'com.clickhouse:clickhouse-jdbc:0.8.3'
