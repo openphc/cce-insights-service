@@ -38,3 +38,10 @@ cce:
       lookups: ${CACHE_TTL_LOOKUPS:60}
       analytics: ${CACHE_TTL_ANALYTICS:30}
       metrics: ${CACHE_TTL_METRICS:15}
+
+logging:
+  structured:
+    json:
+      # Added to every JSON log line (see logback-spring.xml).
+      add:
+        service: ${spring.application.name}

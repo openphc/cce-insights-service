@@ -20,7 +20,17 @@ and values. Only the order of the fields in the JSON changes (see Jackson 3 belo
     change. For JSON the service reads from ClickHouse (protocol definitions, event data,
     deviation metadata), a stored value with extra content after the JSON is now treated as
     unreadable, like any other broken JSON.
-- Logstash Logback Encoder 9.0 (the version built on Jackson 3).
+- JSON logs (docker profile) now come from Spring Boot's own structured logging (format
+  `logstash`). The Logstash Logback Encoder library is removed.
+  - Each log line keeps the same fields, with the same names: `@timestamp`, `@version`,
+    `message`, `logger_name`, `thread_name`, `level`, `level_value`, `stack_trace`, the MDC keys
+    and `service`.
+  - Only the order of the fields changes.
+- The `jakarta.persistence-api` library is removed. The service uses jOOQ, not JPA. It used the
+  library only for one exception class.
+  - A record that does not exist now throws the service's own `NotFoundException`.
+  - The answer does not change: HTTP 404 with
+    `{"error":{"code":"NOT_FOUND","message":"Protocol definition not found: …"}}`.
 - jOOQ 3.21 at run time (Spring Boot 4.2 needs 3.20 or newer); jOOQ Gradle plugin 10.2.1. The code
   generator stays on jOOQ 3.19, because 3.21 finds no tables in ClickHouse with this setup. The
   generated code in `src/generated/jooq` is unchanged and runs on 3.21.
