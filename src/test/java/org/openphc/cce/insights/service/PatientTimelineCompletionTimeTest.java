@@ -46,7 +46,7 @@ class PatientTimelineCompletionTimeTest {
     private final MatcherEventLogRepository eventLogs = mock(MatcherEventLogRepository.class);
 
     private final PatientTimelineService service = new PatientTimelineService(
-            protocolInstances, stepInstances, protocolDefinitions, deviations, eventLogs, JsonMapper.builderWithJackson2Defaults().build());
+            protocolInstances, stepInstances, protocolDefinitions, deviations, eventLogs, JsonMapper.builder().build());
 
     private final UUID definitionId = UUID.randomUUID();
     private final UUID instanceId = UUID.randomUUID();
