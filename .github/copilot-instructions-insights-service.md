@@ -2,7 +2,7 @@
 
 ## Architecture
 
-Spring Boot 4.0.x / Java 21 microservice that serves compliance analytics — protocol adherence rates, deviation trends, facility-level summaries, patient compliance timelines, ingestion pipeline metrics, and source system quality analysis. It is a **read-only** service that queries the Compliance DB and Collector DB directly (Phase 1). All requests arrive via the CCE Gateway Service, which handles authentication and authorization.
+Spring Boot 4.2.x / Java 21 microservice that serves compliance analytics — protocol adherence rates, deviation trends, facility-level summaries, patient compliance timelines, ingestion pipeline metrics, and source system quality analysis. It is a **read-only** service that queries the Compliance DB and Collector DB directly (Phase 1). All requests arrive via the CCE Gateway Service, which handles authentication and authorization.
 
 > **Naming:** This service is referred to as "Analytics Service" in the CCE Solution Design v0.3 document. It has been renamed to **Insights Service** (`cce-insights-service`) for the implementation.
 

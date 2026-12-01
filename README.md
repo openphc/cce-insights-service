@@ -11,7 +11,7 @@ Analytics UI → CCE Gateway (OAuth) → CCE Insights Service → PostgreSQL (cc
 | Component | Technology |
 |-----------|------------|
 | Language | Java 21 |
-| Framework | Spring Boot 4.0.10 |
+| Framework | Spring Boot 4.2.0 |
 | Build | Gradle 9.9.3 |
 | Database | PostgreSQL 16 (shared, read-only) |
 | Caching | Caffeine (3-tier: lookups/analytics/metrics) |

@@ -94,7 +94,7 @@ graph TB
 | JSON | Jackson | 3 (kept on Jackson 2 defaults, so the JSON output does not change) |
 | Build tool | Gradle | 9.x |
 | Database | ClickHouse | (deployed via deploy-scripts) |
-| DB access | jOOQ | 3.19.x (type-safe SQL, no ORM) |
+| DB access | jOOQ | 3.21.x (type-safe SQL, no ORM; code generator on 3.19) |
 | DB driver | ClickHouse JDBC | 0.8.3 |
 | Observability | Micrometer + Prometheus | (Spring Boot managed) |
 | Logging | Logstash Logback Encoder | 9.0 |
