@@ -62,7 +62,7 @@ class StepGroupPathServiceTest {
                         """)
                 .build()));
         service = new StepGroupPathService(stepInstanceRepository, groupInstanceRepository, definitionRepository,
-                JsonMapper.builderWithJackson2Defaults().build());
+                JsonMapper.builder().build());
     }
 
     @Test
