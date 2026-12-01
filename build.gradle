@@ -46,12 +46,8 @@ dependencies {
     // Spring Data Commons (Page / Pageable — no JPA required)
     implementation 'org.springframework.data:spring-data-commons'
 
-    // JPA API only — provides EntityNotFoundException used in services/controllers
-    implementation 'jakarta.persistence:jakarta.persistence-api:3.1.0'
-
     // Observability
     implementation 'io.micrometer:micrometer-registry-prometheus'
-    implementation 'net.logstash.logback:logstash-logback-encoder:9.0'
 
     // Caching
     implementation 'org.springframework.boot:spring-boot-starter-cache'

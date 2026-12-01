@@ -21,6 +21,7 @@ import org.openphc.cce.insights.domain.repository.StepInstanceRepository;
 import org.openphc.cce.insights.service.FacilityDirectory;
 import org.openphc.cce.insights.service.PatientReferralService;
 import org.openphc.cce.insights.service.PatientTimelineService;
+import org.openphc.cce.insights.service.NotFoundException;
 import org.openphc.cce.insights.web.dto.ApiResponse;
 import org.openphc.cce.insights.web.dto.PatientReferralDto;
 import org.openphc.cce.insights.web.dto.PatientTimelineDto;
@@ -173,7 +174,7 @@ public class PatientController {
         ProtocolInstance pi = instances.stream()
                 .filter(p -> p.getId().equals(protocolInstanceId))
                 .findFirst()
-                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol instance not found: " + protocolInstanceId));
 
         List<StepInstance> steps = stepInstanceRepository

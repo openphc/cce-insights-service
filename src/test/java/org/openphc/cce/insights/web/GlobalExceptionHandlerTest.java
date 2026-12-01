@@ -1,7 +1,7 @@
 package org.openphc.cce.insights.web;
 
-import jakarta.persistence.EntityNotFoundException;
 import org.junit.jupiter.api.Test;
+import org.openphc.cce.insights.service.NotFoundException;
 import org.openphc.cce.insights.web.dto.ApiResponse;
 import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
@@ -20,7 +20,7 @@ class GlobalExceptionHandlerTest {
     @Test
     void handleNotFound_returns404WithMessage() {
         ResponseEntity<ApiResponse<Void>> response =
-                handler.handleNotFound(new EntityNotFoundException("protocol 7 not found"));
+                handler.handleNotFound(new NotFoundException("protocol 7 not found"));
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(response.getBody().getError().getCode()).isEqualTo("NOT_FOUND");

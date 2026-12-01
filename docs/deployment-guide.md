@@ -309,7 +309,7 @@ WantedBy=multi-user.target
 
 ### 9.3 Structured Logging
 
-With `SPRING_PROFILES_ACTIVE=docker`, the service outputs JSON-structured logs (via Logstash encoder) suitable for log aggregation tools (ELK, Loki, CloudWatch).
+With `SPRING_PROFILES_ACTIVE=docker`, the service outputs JSON-structured logs (Spring Boot's structured logging, format `logstash`) suitable for log aggregation tools (ELK, Loki, CloudWatch).
 
 ---
 
