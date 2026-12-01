@@ -1,6 +1,5 @@
 package org.openphc.cce.insights.service;
 
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -26,7 +25,7 @@ public class ProtocolAnalyticsService {
     @Cacheable(value = "analytics", key = "'action-order-' + #protocolDefinitionId")
     public List<ActionOrderEntryDto> getActionOrder(UUID protocolDefinitionId) {
         ProtocolDefinition pd = protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         List<ActionOrderEntryDto> entries = new ArrayList<>();
@@ -76,7 +75,7 @@ public class ProtocolAnalyticsService {
     public StepAnalyticsDto getStepAnalytics(UUID protocolDefinitionId, String facilityId,
                                              OffsetDateTime startDate, OffsetDateTime endDate) {
         ProtocolDefinition pd = protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         // Resolve requiredBehavior per actionId from PlanDefinition
@@ -151,7 +150,7 @@ public class ProtocolAnalyticsService {
     public CompletionFunnelDto getCompletionFunnel(UUID protocolDefinitionId,
                                                    OffsetDateTime startDate, OffsetDateTime endDate) {
         ProtocolDefinition pd = protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         List<Object[]> rows = stepInstanceRepository.findCompletionFunnel(protocolDefinitionId, startDate, endDate);
@@ -190,7 +189,7 @@ public class ProtocolAnalyticsService {
     public OutcomeDistributionDto getOutcomeDistribution(UUID protocolDefinitionId,
                                                          OffsetDateTime startDate, OffsetDateTime endDate) {
         ProtocolDefinition pd = protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         List<Object[]> rows = protocolInstanceRepository.countByProtocolDefinitionIdGroupByStatus(
@@ -218,7 +217,7 @@ public class ProtocolAnalyticsService {
     public EnrollmentTrendDto getEnrollmentTrends(UUID protocolDefinitionId, String interval,
                                                    OffsetDateTime startDate, OffsetDateTime endDate) {
         protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         String dbInterval = DateUtil.mapInterval(interval);
