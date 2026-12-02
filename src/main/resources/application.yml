@@ -59,3 +59,10 @@ cce:
         - key: acknowledged-stent
           actionId: ncd-pci-outcome
           fromActionId: ncd-pci-acknowledged
+
+logging:
+  structured:
+    json:
+      # Added to every JSON log line (see logback-spring.xml).
+      add:
+        service: ${spring.application.name}

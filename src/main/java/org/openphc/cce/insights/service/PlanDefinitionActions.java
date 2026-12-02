@@ -1,6 +1,6 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 
 /**
  * What kind of thing a PlanDefinition action is, read the same way the Protocol and Matcher
@@ -16,7 +16,7 @@ public final class PlanDefinitionActions {
      * instances of its own. Its occurrences are rows of step_group_instances.
      */
     public static boolean isStepGroup(JsonNode action) {
-        return "logical-group".equals(action.path("groupingBehavior").asText(null));
+        return "logical-group".equals(action.path("groupingBehavior").asString(null));
     }
 
     /** An intelligence action (notification, escalation). Not a step of the patient's journey. */
@@ -24,7 +24,7 @@ public final class PlanDefinitionActions {
         JsonNode coding = action.path("type").path("coding");
         if (!coding.isArray()) return false;
         for (JsonNode c : coding) {
-            if ("fire-event".equals(c.path("code").asText(null))) return true;
+            if ("fire-event".equals(c.path("code").asString(null))) return true;
         }
         return false;
     }

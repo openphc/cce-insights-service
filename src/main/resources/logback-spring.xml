@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Logback configuration for the CCE Insights service.
+
+  - local:       console, human-readable.
+  - not local:   JSON (the block "docker,!local" means "docker, or not local").
+                 Spring Boot's structured logging, format "logstash".
+                 MDC fields are top-level keys. The "service" field is set in
+                 application.yml (logging.structured.json.add.service).
+  - test:        console as well.
+-->
 <configuration>
 
     <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
-
-    <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="cce-insights-service"/>
 
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
@@ -12,8 +20,9 @@
     </appender>
 
     <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
-            <customFields>{"service":"${appName}"}</customFields>
+        <encoder class="org.springframework.boot.logging.logback.StructuredLogEncoder">
+            <format>logstash</format>
+            <charset>UTF-8</charset>
         </encoder>
     </appender>
 

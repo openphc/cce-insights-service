@@ -2,7 +2,7 @@
 
 ## Architecture
 
-Spring Boot 3.4.x / Java 21 microservice that serves compliance analytics — protocol adherence rates, deviation trends, facility-level summaries, patient compliance timelines, ingestion pipeline metrics, and source system quality analysis. It is a **read-only** service that queries the Compliance DB and Collector DB directly (Phase 1). All requests arrive via the CCE Gateway Service, which handles authentication and authorization.
+Spring Boot 4.2.x / Java 21 microservice that serves compliance analytics — protocol adherence rates, deviation trends, facility-level summaries, patient compliance timelines, ingestion pipeline metrics, and source system quality analysis. It is a **read-only** service that queries the Compliance DB and Collector DB directly (Phase 1). All requests arrive via the CCE Gateway Service, which handles authentication and authorization.
 
 > **Naming:** This service is referred to as "Analytics Service" in the CCE Solution Design v0.3 document. It has been renamed to **Insights Service** (`cce-insights-service`) for the implementation.
 
@@ -18,7 +18,7 @@ Spring Boot 3.4.x / Java 21 microservice that serves compliance analytics — pr
 - **All timestamps:** `OffsetDateTime` in UTC
 - **IDs:** `UUID` for all entity primary keys
 - **Caching:** Caffeine in-memory caching with 3 tiers — `lookups` (60 min TTL), `analytics` (30 min TTL), `metrics` (15 min TTL). TTLs configurable via env vars.
-- **Build tool:** Gradle 8.x
+- **Build tool:** Gradle 9.x
 - **No Flyway migrations:** The Insights Service does not own any tables. Schema is managed by the Protocol, Matcher and Step SLA services (the 1.x Compliance Service, split in 2.0.0); the service reads their ClickHouse copies (`cce_analytics`, DDL in `cce-data-pipeline/schema`).
 
 ## API Endpoints

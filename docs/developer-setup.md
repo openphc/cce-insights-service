@@ -5,7 +5,7 @@
 | Tool | Version | Required | Purpose |
 |---|---|---|---|
 | **Java JDK** | 21 LTS | Yes | Build and runtime |
-| **Gradle** | 8.x | Yes | Build tool (via wrapper) |
+| **Gradle** | 9.x | Yes | Build tool (via wrapper) |
 | **Docker** | 24+ | Yes | Run ClickHouse locally |
 | **Docker Compose** | 2.x | Yes | Orchestrate infrastructure |
 | **Git** | 2.x | Yes | Version control |
