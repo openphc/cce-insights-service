@@ -1,6 +1,5 @@
 package org.openphc.cce.insights.service;
 
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.domain.entity.ProtocolDefinition;
 import org.openphc.cce.insights.domain.entity.ProtocolInstance;
@@ -89,7 +88,7 @@ public class ComplianceSummaryService {
     public ComplianceSummaryDto getProtocolComplianceSummary(UUID protocolDefinitionId, String facilityId,
                                                              OffsetDateTime startDate, OffsetDateTime endDate) {
         ProtocolDefinition pd = protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         boolean hasFacility = facilityId != null && !facilityId.isEmpty();
@@ -151,7 +150,7 @@ public class ComplianceSummaryService {
                                                           OffsetDateTime startDate, OffsetDateTime endDate,
                                                           int limit, int offset) {
         protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         // Same enrolment cohort (enrolled_at in range) as the protocol compliance summary.

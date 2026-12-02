@@ -3,16 +3,16 @@ package org.openphc.cce.insights;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.web.servlet.MockMvc;
 import org.openphc.cce.insights.service.ProtocolAnalyticsService;
+import org.openphc.cce.insights.service.NotFoundException;
 import org.openphc.cce.insights.web.controller.ProtocolAnalyticsController;
 import org.openphc.cce.insights.web.GlobalExceptionHandler;
 import org.openphc.cce.insights.web.dto.*;
 
-import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -78,7 +78,7 @@ class ProtocolAnalyticsControllerIT extends AbstractIntegrationTest {
                         .build());
 
         when(protocolAnalyticsService.getStepAnalytics(eq(UNKNOWN_ID), any(), any(), any()))
-                .thenThrow(new EntityNotFoundException("Protocol definition not found: " + UNKNOWN_ID));
+                .thenThrow(new NotFoundException("Protocol definition not found: " + UNKNOWN_ID));
     }
 
     @Test
@@ -121,6 +121,9 @@ class ProtocolAnalyticsControllerIT extends AbstractIntegrationTest {
     @Test
     void getStepAnalytics_notFound() throws Exception {
         mockMvc.perform(get("/v1/insights/protocols/00000000-0000-0000-0000-000000000000/step-analytics"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"))
+                .andExpect(jsonPath("$.error.message").value("Protocol definition not found: " + UNKNOWN_ID))
+                .andExpect(jsonPath("$.data").doesNotExist());
     }
 }
