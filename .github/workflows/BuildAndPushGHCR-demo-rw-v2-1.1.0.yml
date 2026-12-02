@@ -1,8 +1,11 @@
-name: Java Rwanda CI and GHCR Push
+name: Java Rwanda CI and GHCR Push (demo-rw-v2-1.1.0)
 
 on:
+  # Builds and pushes an image when demo-rw-v2-1.1.0 changes. Tags are scoped to the branch
+  # (demo-rw-v2-1.1.0-v1, demo-rw-v2-1.1.0-v2, ... and demo-rw-v2-1.1.0-latest), so the images other branches push
+  # under vN and latest stay as they are. No deploy is triggered.
   push:
-    branches: [ "demo-rw" ]
+    branches: [ "demo-rw-v2-1.1.0" ]
   workflow_dispatch:
 
 permissions:
@@ -11,9 +14,9 @@ permissions:
 
 env:
   IMAGE_URI: ghcr.io/${{ github.repository }}
-  # Branch-scoped incremental release tags: demo-rw-v1, demo-rw-v2, ...
-  VERSION_TAG_PREFIX: demo-rw-v
-  LATEST_TAG: demo-rw-latest
+  # Branch-scoped incremental release tags: demo-rw-v2-1.1.0-v1, demo-rw-v2-1.1.0-v2, ...
+  VERSION_TAG_PREFIX: demo-rw-v2-1.1.0-v
+  LATEST_TAG: demo-rw-v2-1.1.0-latest
 
 jobs:
   build:
@@ -54,12 +57,12 @@ jobs:
       run: ./gradlew build -x generateJooq
 
     # Built from the repository Dockerfile (non-root user, wget HEALTHCHECK on /actuator/health).
-    # bootBuildImage on Spring Boot 3.4.4 calls Docker API 1.24, which the runner's Docker 29
-    # rejects ("client version 1.24 is too old").
+    # It replaced bootBuildImage, which on Spring Boot 3.4.4 called Docker API 1.24, which the
+    # runner's Docker 29 rejects ("client version 1.24 is too old").
     - name: Build container image
       run: docker build -t ${IMAGE_URI}:${{ steps.version.outputs.version_tag }} .
 
-    - name: Tag image as latest
+    - name: Tag image as branch latest
       run: docker tag ${IMAGE_URI}:${{ steps.version.outputs.version_tag }} ${IMAGE_URI}:${LATEST_TAG}
 
     - name: Log in to GitHub Container Registry

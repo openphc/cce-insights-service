@@ -1,6 +1,5 @@
 package org.openphc.cce.insights.service;
 
-import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.domain.entity.ProtocolDefinition;
 import org.openphc.cce.insights.domain.entity.ProtocolInstance;
@@ -250,7 +249,7 @@ public class ComplianceSummaryService {
                                                               OffsetDateTime endDate,
                                                               String dateFilterMode) {
         ProtocolDefinition pd = protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         boolean hasFacility = facilityId != null && !facilityId.isEmpty();
@@ -352,7 +351,7 @@ public class ComplianceSummaryService {
                                                     String dateFilterMode,
                                                     int limit, int offset) {
         protocolDefinitionRepository.findById(protocolDefinitionId)
-                .orElseThrow(() -> new EntityNotFoundException(
+                .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         int pageSize = Math.max(limit, 1);

@@ -90,20 +90,21 @@ graph TB
 | Concern | Technology | Version |
 |---------|------------|---------|
 | Language | Java | 21 (LTS) |
-| Framework | Spring Boot | 3.4.x |
-| Build tool | Gradle | 8.x |
+| Framework | Spring Boot | 4.2.x |
+| JSON | Jackson | 3, with Jackson 3's defaults (JSON fields in A-Z order; on read, `null` for a number or true/false field and extra content after the JSON are rejected) |
+| Build tool | Gradle | 9.x |
 | Database | ClickHouse | (deployed via deploy-scripts) |
-| DB access | jOOQ | 3.19.x (type-safe SQL, no ORM) |
+| DB access | jOOQ | 3.21.x (type-safe SQL, no ORM; code generator on 3.19) |
 | DB driver | ClickHouse JDBC | 0.8.3 |
 | Observability | Micrometer + Prometheus | (Spring Boot managed) |
-| Logging | Logstash Logback Encoder | 7.4 |
-| Testing | JUnit 5, MockMvc (`@WebMvcTest`) | |
+| Logging | Spring Boot structured logging (format `logstash`) | (Spring Boot managed) |
+| Testing | JUnit 6, MockMvc (`@WebMvcTest`) | |
 
 ### Key Gradle Dependencies
 
 ```groovy
 // Spring Boot starters
-implementation 'org.springframework.boot:spring-boot-starter-web'
+implementation 'org.springframework.boot:spring-boot-starter-webmvc'
 implementation 'org.springframework.boot:spring-boot-starter-jdbc'
 implementation 'org.springframework.boot:spring-boot-starter-jooq'
 implementation 'org.springframework.boot:spring-boot-starter-actuator'
@@ -116,9 +117,8 @@ runtimeOnly 'org.apache.httpcomponents.client5:httpclient5'
 implementation 'org.springframework.boot:spring-boot-starter-cache'
 implementation 'com.github.ben-manes.caffeine:caffeine'
 
-// Observability
+// Observability (JSON logs use Spring Boot's own structured logging)
 implementation 'io.micrometer:micrometer-registry-prometheus'
-implementation 'net.logstash.logback:logstash-logback-encoder:7.4'
 
 // jOOQ code generator (build-time only)
 jooqGenerator 'com.clickhouse:clickhouse-jdbc:0.8.3'
