@@ -1,7 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.openphc.cce.insights.domain.entity.ProtocolDefinition;
@@ -94,8 +94,8 @@ public class StepGroupPathService {
     private static void collectTitles(JsonNode actions, Map<String, String> titles) {
         if (actions == null || !actions.isArray()) return;
         for (JsonNode action : actions) {
-            String id = action.hasNonNull("id") ? action.get("id").asText() : null;
-            String title = action.hasNonNull("title") ? action.get("title").asText() : null;
+            String id = action.hasNonNull("id") ? action.get("id").asString() : null;
+            String title = action.hasNonNull("title") ? action.get("title").asString() : null;
             if (id != null && title != null) titles.putIfAbsent(id, title);
             collectTitles(action.get("action"), titles);
         }

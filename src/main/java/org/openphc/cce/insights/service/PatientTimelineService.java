@@ -1,7 +1,7 @@
 package org.openphc.cce.insights.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.openphc.cce.insights.domain.entity.*;
@@ -432,7 +432,7 @@ public class PatientTimelineService {
                 for (JsonNode p : participants) {
                     JsonNode individual = p.get("individual");
                     if (individual != null) {
-                        String ref = individual.has("reference") ? individual.get("reference").asText() : null;
+                        String ref = individual.has("reference") ? individual.get("reference").asString() : null;
                         if (ref != null && ref.startsWith("Practitioner/")) {
                             return extractDisplayOrReference(individual);
                         }
@@ -448,7 +448,7 @@ public class PatientTimelineService {
             if (performers != null && performers.isArray()) {
                 String fallback = null;
                 for (JsonNode perf : performers) {
-                    String ref = perf.has("reference") ? perf.get("reference").asText() : null;
+                    String ref = perf.has("reference") ? perf.get("reference").asString() : null;
                     if (ref != null && ref.startsWith("Practitioner/")) {
                         return extractDisplayOrReference(perf);
                     }
@@ -472,10 +472,10 @@ public class PatientTimelineService {
 
     private String extractDisplayOrReference(JsonNode node) {
         if (node.has("display")) {
-            return node.get("display").asText();
+            return node.get("display").asString();
         }
         if (node.has("reference")) {
-            return node.get("reference").asText();
+            return node.get("reference").asString();
         }
         return null;
     }
@@ -492,10 +492,10 @@ public class PatientTimelineService {
             if (locationRef != null && locationRef.isArray()) {
                 for (JsonNode loc : locationRef) {
                     if (loc.has("display")) {
-                        return loc.get("display").asText();
+                        return loc.get("display").asString();
                     }
                     if (loc.has("reference")) {
-                        return loc.get("reference").asText();
+                        return loc.get("reference").asString();
                     }
                 }
             }
@@ -505,7 +505,7 @@ public class PatientTimelineService {
                 for (JsonNode loc : locations) {
                     JsonNode location = loc.get("location");
                     if (location != null && location.has("display")) {
-                        return location.get("display").asText();
+                        return location.get("display").asString();
                     }
                 }
             }
@@ -543,9 +543,9 @@ public class PatientTimelineService {
 
     private void collectActions(JsonNode actionNodes, List<ProtocolAction> actions, int depth, String parentId) {
         for (JsonNode action : actionNodes) {
-            String id = action.has("id") ? action.get("id").asText() : null;
-            String title = action.has("title") ? action.get("title").asText() : null;
-            String requiredBehavior = action.has("requiredBehavior") ? action.get("requiredBehavior").asText() : null;
+            String id = action.has("id") ? action.get("id").asString() : null;
+            String title = action.has("title") ? action.get("title").asString() : null;
+            String requiredBehavior = action.has("requiredBehavior") ? action.get("requiredBehavior").asString() : null;
 
             // Skip fire-event intelligence actions (notifications/escalations) — not compliance steps
             if (PlanDefinitionActions.isFireEvent(action)) {

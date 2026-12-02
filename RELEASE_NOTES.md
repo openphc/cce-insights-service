@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+### Spring Boot 4 upgrade
+
+The service now runs on Spring Boot 4.2.0. The REST API keeps the same endpoints, field names
+and values. Only the order of the fields in the JSON changes (see Jackson 3 below).
+
+- Spring Boot 4.2.0 (Spring Framework 7.1). Gradle 9.9.3. JUnit 6.
+- Jackson 3, with Jackson 3's own defaults. What you can see:
+  - The fields of each JSON object now come in A-Z order, not in the order of the Java class.
+    Example: a deviation was `{"deviationId":…,"patientId":…,"protocolInstanceId":…}` and is now
+    `{"actionId":…,"detectedAt":…,"deviationId":…}`.
+  - Dates look the same as before (for example `2026-07-01T10:20:30.123Z`).
+  - Keys of a map keep their order. Examples: `statusBreakdown`, the `/v1/insights/lookups/*`
+    lists, and the patient `protocol-tracking`, `events` and `deviations` responses.
+  - Reading JSON is stricter: a `null` for a number or true/false field is rejected, and extra
+    content after the JSON is rejected. The API takes no JSON request bodies, so callers see no
+    change. For JSON the service reads from ClickHouse (protocol definitions, event data,
+    deviation metadata), a stored value with extra content after the JSON is now treated as
+    unreadable, like any other broken JSON.
+- JSON logs (docker profile) now come from Spring Boot's own structured logging (format
+  `logstash`). The Logstash Logback Encoder library is removed.
+  - Each log line keeps the same fields, with the same names: `@timestamp`, `@version`,
+    `message`, `logger_name`, `thread_name`, `level`, `level_value`, `stack_trace`, the MDC keys
+    and `service`.
+  - Only the order of the fields changes.
+- The `jakarta.persistence-api` library is removed. The service uses jOOQ, not JPA. It used the
+  library only for one exception class.
+  - A record that does not exist now throws the service's own `NotFoundException`.
+  - The answer does not change: HTTP 404 with
+    `{"error":{"code":"NOT_FOUND","message":"Protocol definition not found: …"}}`.
+- jOOQ 3.21 at run time (Spring Boot 4.2 needs 3.20 or newer); jOOQ Gradle plugin 10.2.1. The code
+  generator stays on jOOQ 3.19, because 3.21 finds no tables in ClickHouse with this setup. The
+  generated code in `src/generated/jooq` is unchanged and runs on 3.21.
+- Renamed starters: `spring-boot-starter-web` is now `spring-boot-starter-webmvc`. The
+  `@WebMvcTest` tests use the new `spring-boot-starter-webmvc-test`.
+
 ### Global date filter uses clinical time (all pages except Ingestion)
 
 `startDate` / `endDate` now select data by when it clinically happened, not when the system
