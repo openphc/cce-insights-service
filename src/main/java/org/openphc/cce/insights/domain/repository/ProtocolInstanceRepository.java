@@ -20,6 +20,15 @@ public interface ProtocolInstanceRepository extends ReadOnlyRepository<ProtocolI
 
     List<ProtocolInstance> findByProtocolDefinitionId(UUID protocolDefinitionId);
 
+    /**
+     * The enrolments the compliance export lists, oldest first: of one protocol (null: every protocol),
+     * of the patients attributed to one facility (null: every facility), with enrolled_at in
+     * [startDate, endDate] (null bounds are open). Same enrolments as the compliance summary counts
+     * for the same filters.
+     */
+    List<ProtocolInstance> findForComplianceExport(UUID protocolDefinitionId, String facilityId,
+                                                   OffsetDateTime startDate, OffsetDateTime endDate);
+
     /** Enrolments of a protocol with enrolled_at in [startDate, endDate] (null bounds are open), newest first. */
     Page<ProtocolInstance> findByProtocolDefinitionId(UUID protocolDefinitionId,
                                                       OffsetDateTime startDate, OffsetDateTime endDate,
