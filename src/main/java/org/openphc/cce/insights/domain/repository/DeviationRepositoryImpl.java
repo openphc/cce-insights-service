@@ -92,11 +92,15 @@ public class DeviationRepositoryImpl
         if (ids == null || ids.isEmpty()) return List.of();
         List<String> idStrings = ids.stream().map(UUID::toString).collect(java.util.stream.Collectors.toList());
         var d = deviationsWithOccurrence("d");
-        return dsl.select(DSL.asterisk())
-                  .from(d)
-                  .where(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID).in(idStrings))
-                  .fetch()
-                  .map(this::toDeviation);
+        List<Deviation> result = new java.util.ArrayList<>();
+        for (List<String> chunk : chunkIds(idStrings)) {
+            result.addAll(dsl.select(DSL.asterisk())
+                    .from(d)
+                    .where(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID).in(chunk))
+                    .fetch()
+                    .map(this::toDeviation));
+        }
+        return result;
     }
 
     @Override
@@ -104,15 +108,20 @@ public class DeviationRepositoryImpl
         if (ids == null || ids.isEmpty()) return List.of();
         List<String> idStrings = ids.stream().map(UUID::toString).collect(java.util.stream.Collectors.toList());
         var d = deviationsWithInstance("d");
-        return dsl.select(
-                    DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID),
-                    DSL.field("count()", Long.class).as("cnt")
-                )
-                .from(d)
-                .where(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID).in(idStrings))
-                .groupBy(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID))
-                .fetch()
-                .map(r -> new Object[]{r.get(0, UUID.class), r.get(1, Long.class)});
+        // Grouped by the id the list filters on, so every group lies within one chunk.
+        List<Object[]> result = new java.util.ArrayList<>();
+        for (List<String> chunk : chunkIds(idStrings)) {
+            result.addAll(dsl.select(
+                        DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID),
+                        DSL.field("count()", Long.class).as("cnt")
+                    )
+                    .from(d)
+                    .where(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID).in(chunk))
+                    .groupBy(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID))
+                    .fetch()
+                    .map(r -> new Object[]{r.get(0, UUID.class), r.get(1, Long.class)}));
+        }
+        return result;
     }
 
     @Override

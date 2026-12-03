@@ -135,6 +135,14 @@ public class MatcherEventLogRepositoryImpl
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         var fac = facilityFinal("fac");
+        List<MatcherEventLog> result = new java.util.ArrayList<>();
+        for (List<String> chunk : chunkIds(ids)) {
+            result.addAll(findByMatcherEventIdChunk(cel, iel, fac, chunk));
+        }
+        return result;
+    }
+
+    private List<MatcherEventLog> findByMatcherEventIdChunk(Table<?> cel, Table<?> iel, Table<?> fac, List<String> ids) {
         return dsl.select(
                     DSL.field("cel." + MATCHER_EVENT_LOGS.ID.getName()).as("id"),
                     DSL.field("cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()).as("cloudevents_id"),
