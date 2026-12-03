@@ -32,30 +32,58 @@ class IdListChunkingTest {
         return new MockResult[]{new MockResult(0, DSL.using(SQLDialect.DEFAULT).newResult(DSL.field("id")))};
     }), SQLDialect.DEFAULT);
 
+    /** Each lookup, as a call on a given list of ids. */
     static Stream<Arguments> lookups() {
         var protocolInstances = new ProtocolInstanceRepositoryImpl(dsl);
         var deviations = new DeviationRepositoryImpl(dsl);
         var steps = new StepInstanceRepositoryImpl(dsl);
         var events = new MatcherEventLogRepositoryImpl(dsl);
         return Stream.of(
-                Arguments.of("findAllById", (Consumer<Void>) v -> protocolInstances.findAllById(IDS)),
-                Arguments.of("deviations findByProtocolInstanceIdIn", (Consumer<Void>) v -> deviations.findByProtocolInstanceIdIn(IDS)),
-                Arguments.of("countDeviationsByProtocolInstanceIdIn", (Consumer<Void>) v -> deviations.countDeviationsByProtocolInstanceIdIn(IDS, null, null)),
-                Arguments.of("findDeviationTypesByInstanceIdIn", (Consumer<Void>) v -> deviations.findDeviationTypesByInstanceIdIn(IDS, null, null)),
-                Arguments.of("findByMatcherEventIds", (Consumer<Void>) v -> events.findByMatcherEventIds(IDS)),
-                Arguments.of("steps findByProtocolInstanceIdIn", (Consumer<Void>) v -> steps.findByProtocolInstanceIdIn(IDS)));
+                Arguments.of("findAllById", (Consumer<List<UUID>>) protocolInstances::findAllById),
+                Arguments.of("deviations findByProtocolInstanceIdIn", (Consumer<List<UUID>>) deviations::findByProtocolInstanceIdIn),
+                Arguments.of("countDeviationsByProtocolInstanceIdIn", (Consumer<List<UUID>>) ids ->
+                        deviations.countDeviationsByProtocolInstanceIdIn(ids, null, null)),
+                Arguments.of("findDeviationTypesByInstanceIdIn", (Consumer<List<UUID>>) ids ->
+                        deviations.findDeviationTypesByInstanceIdIn(ids, null, null)),
+                Arguments.of("findByMatcherEventIds", (Consumer<List<UUID>>) events::findByMatcherEventIds),
+                Arguments.of("steps findByProtocolInstanceIdIn", (Consumer<List<UUID>>) steps::findByProtocolInstanceIdIn));
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("lookups")
-    void sendsTheIdsInChunks(String name, Consumer<Void> lookup) {
+    void sendsTheIdsInChunks(String name, Consumer<List<UUID>> lookup) {
+        assertThat(bindCountsPerQuery(lookup, IDS)).as("values bound per query, less the fixed ones")
+                .containsExactly(1_000, 1_000, 500);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("lookups")
+    void sendsAnExactMultipleInFullChunks(String name, Consumer<List<UUID>> lookup) {
+        assertThat(bindCountsPerQuery(lookup, IDS.subList(0, 2_000))).as("values bound per query, less the fixed ones")
+                .containsExactly(1_000, 1_000);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("lookups")
+    void sendsNoQueryForNoIds(String name, Consumer<List<UUID>> lookup) {
         bindCounts.clear();
 
-        lookup.accept(null);
+        lookup.accept(List.of());
 
-        // Some queries bind a few fixed values too; the ids are what differs between the chunks.
+        assertThat(bindCounts).as("queries sent").isEmpty();
+    }
+
+    /**
+     * Runs the lookup on {@code ids} and returns the ids bound by each query it sent. Some queries
+     * bind a few fixed values too; the first query carries a full chunk, so its excess is the fixed part.
+     */
+    private static List<Integer> bindCountsPerQuery(Consumer<List<UUID>> lookup, List<UUID> ids) {
+        bindCounts.clear();
+
+        lookup.accept(ids);
+
         int fixed = bindCounts.get(0) - 1_000;
-        assertThat(bindCounts).as("values bound per query").containsExactly(1_000 + fixed, 1_000 + fixed, 500 + fixed);
-        assertThat(fixed).isBetween(0, 10);
+        assertThat(fixed).as("fixed values bound per query").isBetween(0, 10);
+        return bindCounts.stream().map(count -> count - fixed).toList();
     }
 }

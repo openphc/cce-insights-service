@@ -160,6 +160,14 @@ jooq {
                     url      = 'jdbc:clickhouse://localhost:8123/cce_analytics'
                     user     = 'cce_pipeline'
                     password = 'cce_analytics_dev'
+                    // Same as the service's datasource (application.yml): ask for an uncompressed HTTP
+                    // answer, or ClickHouse 25+ answers in lz4, which the HTTP client cannot read.
+                    properties {
+                        property {
+                            key   = 'http_header_Accept-Encoding'
+                            value = 'identity'
+                        }
+                    }
                 }
                 generator {
                     name = 'org.jooq.codegen.JavaGenerator'
