@@ -2,6 +2,7 @@ package org.openphc.cce.insights.domain.repository;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.jooq.DSLContext;
@@ -18,8 +19,10 @@ class MatcherEventLogRepositoryImplTest {
             "iel.cloudevents_id = cel.cloudevents_id AND iel.source = cel.source";
 
     private final List<String> sql = new CopyOnWriteArrayList<>();
+    private final List<List<Object>> bindings = new CopyOnWriteArrayList<>();
     private final DSLContext dsl = DSL.using(new MockConnection(ctx -> {
         sql.add(ctx.sql());
+        bindings.add(Arrays.asList(ctx.bindings()));
         DSLContext plain = DSL.using(SQLDialect.DEFAULT);
         return new MockResult[]{new MockResult(0, plain.newResult(
                 DSL.field("a"), DSL.field("b"), DSL.field("c"), DSL.field("d")))};
@@ -30,7 +33,7 @@ class MatcherEventLogRepositoryImplTest {
     void anEventIsPairedWithTheInboundRowOfItsOwnSource() {
         // Sources reuse CloudEvents ids; joined on the id alone, such an event is counted twice.
         repository.countByResourceType(null, null, null, null);
-        repository.countByFacility(null, null);
+        repository.countByFacility(null, null, null, null, null);
         repository.findProcessingQualityBySource(null, null, null, null);
 
         assertThat(sql).hasSize(3).allSatisfy(statement -> assertThat(statement).contains(SAME_EVENT));
@@ -49,9 +52,32 @@ class MatcherEventLogRepositoryImplTest {
 
     @Test
     void facilityCountsCanBeNarrowedToOneSource() {
-        repository.countByFacility(null, "spice", null, null);
+        repository.countByFacility(null, "spice", null, null, null);
 
         assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
                 .contains("iel.facility_id = ?").contains("iel.source = ?"));
+    }
+
+    @Test
+    void facilityCountsCanBeNarrowedToOneResourceType() {
+        repository.countByFacility(null, null, "Encounter", null, null);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("? = '' OR iel.resource_type = ?")
+                .doesNotContain("Encounter"));
+        assertThat(bindings.get(0)).containsSequence("Encounter", "Encounter");
+    }
+
+    @Test
+    void theSummaryStatusCountCountsTheEventsTheResourceTypeCountCounts() {
+        repository.countResourceEventsByProcessingStatus(null, null, null, null);
+        repository.countByResourceType(null, null, null, null);
+        repository.countByProcessingStatus(null, null, null, null);
+
+        String resourceTypeSet = "iel.resource_type <> ?";
+        assertThat(sql.get(0)).contains(resourceTypeSet);
+        assertThat(sql.get(1)).contains(resourceTypeSet);
+        // The processing-quality view still counts every event the matcher logged.
+        assertThat(sql.get(2)).doesNotContain("resource_type");
     }
 }

@@ -263,15 +263,11 @@ public class MatcherEventLogRepositoryImpl
     }
 
     @Override
-    public List<Object[]> countByFacility(OffsetDateTime startDate, OffsetDateTime endDate) {
-        return countByFacility(null, null, startDate, endDate);
-    }
-
-    @Override
-    public List<Object[]> countByFacility(String facilityId, String source,
+    public List<Object[]> countByFacility(String facilityId, String source, String resourceType,
                                           OffsetDateTime startDate, OffsetDateTime endDate) {
         String fid = str(facilityId);
         String src = str(source);
+        String rt  = str(resourceType);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -284,6 +280,7 @@ public class MatcherEventLogRepositoryImpl
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()).ne(""))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
+                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName() + " = ?", rt, rt))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(
                           DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()),
@@ -379,6 +376,20 @@ public class MatcherEventLogRepositoryImpl
     @Override
     public List<Object[]> countByProcessingStatus(String facilityId, String source,
                                                     OffsetDateTime startDate, OffsetDateTime endDate) {
+        return countByProcessingStatus(facilityId, source, startDate, endDate, DSL.noCondition());
+    }
+
+    @Override
+    public List<Object[]> countResourceEventsByProcessingStatus(String facilityId, String source,
+                                                                  OffsetDateTime startDate, OffsetDateTime endDate) {
+        // Same rule as countByResourceType: an event without a FHIR resource type is not counted.
+        return countByProcessingStatus(facilityId, source, startDate, endDate,
+                DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()).ne(""));
+    }
+
+    private List<Object[]> countByProcessingStatus(String facilityId, String source,
+                                                   OffsetDateTime startDate, OffsetDateTime endDate,
+                                                   Condition eventsCounted) {
         String fid = str(facilityId);
         String src = str(source);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
@@ -391,7 +402,8 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("count()", Long.class))
                   .from(cel)
                   .join(iel).on(sameEvent())
-                  .where(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .where(eventsCounted)
+                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()))
