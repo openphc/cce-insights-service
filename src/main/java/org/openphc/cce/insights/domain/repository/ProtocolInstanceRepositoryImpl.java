@@ -1,6 +1,5 @@
 package org.openphc.cce.insights.domain.repository;
 
-import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Table;
@@ -16,7 +15,6 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
-import static org.openphc.cce.insights.jooq.Tables.MV_PATIENT_FACILITY_LATEST;
 import static org.openphc.cce.insights.jooq.Tables.PROTOCOL_INSTANCES;
 
 @Repository
@@ -118,25 +116,9 @@ public class ProtocolInstanceRepositoryImpl
     public List<ProtocolInstance> findForComplianceExport(UUID protocolDefinitionId, String facilityId,
                                                           OffsetDateTime startDate, OffsetDateTime endDate) {
         var pi = protocolInstancesWithCanonical("pi");
-        Condition condition = enrolledWithin(startDate, endDate);
-        if (protocolDefinitionId != null) {
-            condition = condition.and(DSL.condition(
-                    "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
-                    protocolDefinitionId.toString()));
-        }
-        if (facilityId != null && !facilityId.isEmpty()) {
-            // A patient's facility as the compliance summary attributes it (aggregateStepMetricsByFacility
-            // and friends join mv_patient_facility_latest on patient_id).
-            condition = condition.and(DSL.condition(
-                    "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + " IN (SELECT "
-                            + MV_PATIENT_FACILITY_LATEST.PATIENT_ID.getName() + " FROM "
-                            + MV_PATIENT_FACILITY_LATEST.getName() + " WHERE "
-                            + MV_PATIENT_FACILITY_LATEST.FACILITY_ID.getName() + " = ?)",
-                    facilityId));
-        }
         return dsl.select(DSL.asterisk())
                   .from(pi)
-                  .where(condition)
+                  .where(inComplianceExport(protocolDefinitionId, facilityId, startDate, endDate))
                   .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()),
                            DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
                   .fetch()

@@ -638,6 +638,8 @@ Event volume endpoints provide aggregate counts of clinical events received by C
 
 High-level event volume summary with breakdowns by resource type, facility, and processing status.
 
+`totalEvents` counts the non-duplicate events that have a FHIR resource type. So it equals `matched + zeroMatch`, and the sum of `/by-resource-type` for the same filters. The status percentages are shares of all three statuses.
+
 **Required Scope:** `dashboard:read`
 
 **Query Parameters:**
@@ -654,14 +656,14 @@ High-level event volume summary with breakdowns by resource type, facility, and 
 ```json
 {
   "data": {
-    "totalEvents": 12480,
+    "totalEvents": 12360,
     "processingStatusBreakdown": {
       "matched": { "count": 9820, "percentage": 78.7 },
       "zeroMatch": { "count": 2540, "percentage": 20.4 },
-      "duplicate": { "count": 120, "percentage": 0.9 }
+      "duplicate": { "count": 120, "percentage": 1.0 }
     },
     "byResourceType": [
-      { "resourceType": "Encounter", "count": 4200 },
+      { "resourceType": "Encounter", "count": 4080 },
       { "resourceType": "Observation", "count": 3850 },
       { "resourceType": "Condition", "count": 1600 },
       { "resourceType": "MedicationRequest", "count": 1200 },

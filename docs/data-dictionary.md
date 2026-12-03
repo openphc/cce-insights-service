@@ -341,10 +341,12 @@ event_count_by_resource_type = COUNT(*) FROM event_log WHERE processing_status !
 
 event_percentage = (resource_type_count / total_non_duplicate_events) * 100
 
+total_events (in events/summary) = matched + zero_match   -- non-duplicate events with a resource type
+
 processing_status_breakdown (in events/summary):
   For each status in [MATCHED, ZERO_MATCH, DUPLICATE]:
-    count = COUNT(processing_status = status)
-    percentage = ROUND(count / total_events * 100, 1)
+    count = COUNT(processing_status = status)   -- events with a resource type
+    percentage = ROUND(count / (matched + zero_match + duplicate) * 100, 1)
   Returns: { matched: {count, percentage}, zeroMatch: {count, percentage}, duplicate: {count, percentage} }
 ```
 

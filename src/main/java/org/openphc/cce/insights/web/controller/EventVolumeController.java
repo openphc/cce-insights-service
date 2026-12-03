@@ -56,7 +56,7 @@ public class EventVolumeController {
             @RequestParam(required = false) OffsetDateTime endDate,
             @RequestParam(defaultValue = "50") int limit,
             @RequestParam(required = false) String cursor) {
-        List<FacilityEventCountDto> counts = eventVolumeService.getByFacility(startDate, endDate);
+        List<FacilityEventCountDto> counts = eventVolumeService.getByFacility(resourceType, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(counts));
     }
 
@@ -68,7 +68,7 @@ public class EventVolumeController {
             @RequestParam(required = false) OffsetDateTime endDate,
             @RequestParam(defaultValue = "50") int limit,
             @RequestParam(required = false) String cursor) {
-        List<PractitionerEventCountDto> counts = eventVolumeService.getByPractitioner(startDate, endDate);
+        List<PractitionerEventCountDto> counts = eventVolumeService.getByPractitioner(facilityId, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(counts));
     }
 
@@ -77,7 +77,7 @@ public class EventVolumeController {
             @RequestParam(required = false) String facilityId,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
-        List<SourceSystemCountDto> counts = eventVolumeService.getBySource(startDate, endDate);
+        List<SourceSystemCountDto> counts = eventVolumeService.getBySource(facilityId, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(counts));
     }
 

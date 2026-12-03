@@ -19,6 +19,7 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @WebMvcTest(EventVolumeController.class)
@@ -53,15 +54,15 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                 .thenReturn(List.of(ResourceTypeCountDto.builder()
                         .resourceType("Encounter").count(10).build()));
 
-        when(eventVolumeService.getByFacility(any(), any()))
+        when(eventVolumeService.getByFacility(any(), any(), any()))
                 .thenReturn(List.of(FacilityEventCountDto.builder()
                         .facilityId("fac-1").totalEvents(5).byResourceType(List.of()).build()));
 
-        when(eventVolumeService.getByPractitioner(any(), any()))
+        when(eventVolumeService.getByPractitioner(any(), any(), any()))
                 .thenReturn(List.of(PractitionerEventCountDto.builder()
                         .practitionerRef("prac-1").totalEvents(3).byResourceType(List.of()).build()));
 
-        when(eventVolumeService.getBySource(any(), any()))
+        when(eventVolumeService.getBySource(any(), any(), any()))
                 .thenReturn(List.of(SourceSystemCountDto.builder()
                         .source("ebuzima-direct").totalEvents(5).byResourceType(List.of()).build()));
 
@@ -138,6 +139,34 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/v1/insights/events/by-source"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isArray());
+    }
+
+    @Test
+    void getByFacility_passesTheResourceTypeFilter() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/by-facility").param("resourceType", "Encounter"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getByFacility("Encounter", null, null);
+    }
+
+    @Test
+    void getByPractitioner_passesTheFacilityFilter() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/by-practitioner").param("facilityId", "FAC-1"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getByPractitioner("FAC-1", null, null);
+    }
+
+    @Test
+    void getBySource_passesTheFacilityFilter() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/by-source").param("facilityId", "FAC-1"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getBySource("FAC-1", null, null);
+    }
+
+    @Test
+    void wrongMethod_isMethodNotAllowedWithAnAllowHeader() throws Exception {
+        mockMvc.perform(post("/v1/insights/events/summary"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Allow", org.hamcrest.Matchers.containsString("GET")));
     }
 
     @Test

@@ -2,12 +2,15 @@ package org.openphc.cce.insights.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.web.dto.ApiResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -32,6 +35,24 @@ class GlobalExceptionHandlerTest {
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.METHOD_NOT_ALLOWED);
         assertThat(response.getBody().getError().getCode()).isEqualTo("METHOD_NOT_ALLOWED");
+    }
+
+    @Test
+    void aMethodNotAllowedListsTheAllowedMethods() {
+        // RFC 9110, section 15.5.6: a 405 must carry an Allow header.
+        ResponseEntity<ApiResponse<Void>> response = handler.handleGenericError(
+                new HttpRequestMethodNotSupportedException("DELETE", Set.of("GET", "HEAD")));
+
+        assertThat(response.getHeaders().getAllow()).containsExactlyInAnyOrder(HttpMethod.GET, HttpMethod.HEAD);
+    }
+
+    @Test
+    void anUnsupportedMediaTypeNamesTheAcceptedTypes() {
+        ResponseEntity<ApiResponse<Void>> response = handler.handleGenericError(
+                new HttpMediaTypeNotSupportedException(MediaType.TEXT_PLAIN, List.of(MediaType.APPLICATION_JSON)));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+        assertThat(response.getHeaders().getAccept()).containsExactly(MediaType.APPLICATION_JSON);
     }
 
     @Test
