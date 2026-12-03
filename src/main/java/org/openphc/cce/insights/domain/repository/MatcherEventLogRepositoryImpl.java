@@ -209,8 +209,9 @@ public class MatcherEventLogRepositoryImpl
 
     @Override
     public List<Object[]> findPractitionerCandidateEvents(OffsetDateTime startDate, OffsetDateTime endDate,
-                                                           String facilityId) {
+                                                           String facilityId, String resourceType) {
         String fid = str(facilityId);
+        String rt  = str(resourceType);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -225,6 +226,7 @@ public class MatcherEventLogRepositoryImpl
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()).ne(""))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName() + " = ?", rt, rt))
                   .fetch()
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, String.class), r.get(2, String.class)});
     }

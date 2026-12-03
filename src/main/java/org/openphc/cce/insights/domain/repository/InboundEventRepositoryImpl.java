@@ -452,10 +452,11 @@ public class InboundEventRepositoryImpl
     }
 
     @Override
-    public List<Object[]> findEventTrends(String interval, String facilityId, String source,
+    public List<Object[]> findEventTrends(String interval, String facilityId, String source, String resourceType,
                                            OffsetDateTime startDate, OffsetDateTime endDate) {
         String fid = str(facilityId);
         String src = str(source);
+        String rt  = str(resourceType);
         String periodExpr = dateTruncExpr(interval, "iel." + INBOUND_EVENT_LOGS.EVENT_TIME.getName());
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -467,6 +468,7 @@ public class InboundEventRepositoryImpl
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()).ne(""))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
+                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName() + " = ?", rt, rt))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(
                           DSL.field(DSL.sql("period")),

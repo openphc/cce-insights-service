@@ -69,6 +69,25 @@ class MatcherEventLogRepositoryImplTest {
     }
 
     @Test
+    void practitionerCandidatesCanBeNarrowedToOneResourceType() {
+        repository.findPractitionerCandidateEvents(null, null, "FAC-1", "Encounter");
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("? = '' OR iel.resource_type = ?")
+                .doesNotContain("FAC-1"));
+        assertThat(bindings.get(0)).containsSubsequence("FAC-1", "FAC-1", "Encounter", "Encounter");
+    }
+
+    @Test
+    void trendsCanBeNarrowedToOneResourceType() {
+        repository.findEventTrends("week", null, null, "Encounter", null, null);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("? = '' OR iel.resource_type = ?"));
+        assertThat(bindings.get(0)).containsSequence("Encounter", "Encounter");
+    }
+
+    @Test
     void theSummaryStatusCountCountsTheEventsTheResourceTypeCountCounts() {
         repository.countResourceEventsByProcessingStatus(null, null, null, null);
         repository.countByResourceType(null, null, null, null);
