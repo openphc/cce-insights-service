@@ -125,6 +125,34 @@ public class ProtocolInstanceRepositoryImpl
     }
 
     @Override
+    public List<ProtocolInstance> findForComplianceExport(UUID protocolDefinitionId, String facilityId,
+                                                          OffsetDateTime startDate, OffsetDateTime endDate) {
+        var pi = protocolInstancesWithCanonical("pi");
+        org.jooq.Condition condition = notDeleted().and(enrollmentBetween(startDate, endDate));
+        if (protocolDefinitionId != null) {
+            condition = condition.and(DSL.condition(
+                    "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
+                    protocolDefinitionId.toString()));
+        }
+        if (facilityId != null && !facilityId.isEmpty()) {
+            // A patient's facility as the compliance summary attributes it (findPatientIdsAtFacility,
+            // aggregateStepMetricsByFacility: mv_patient_facility_latest on patient_id).
+            condition = condition.and(DSL.condition(
+                    "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()
+                            + " IN (SELECT patient_id FROM mv_patient_facility_latest" + finalClause()
+                            + " WHERE facility_id = ?)",
+                    facilityId));
+        }
+        return dsl.select(DSL.asterisk())
+                  .from(pi)
+                  .where(condition)
+                  .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()),
+                           DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
+                  .fetch()
+                  .map(this::toProtocolInstance);
+    }
+
+    @Override
     public List<ProtocolInstance> findEnrolledBetween(OffsetDateTime startDate, OffsetDateTime endDate) {
         var pi = protocolInstancesWithCanonical("pi");
         return dsl.select(DSL.asterisk())
