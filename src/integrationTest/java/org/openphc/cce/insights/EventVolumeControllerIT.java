@@ -55,8 +55,10 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                         .resourceType("Encounter").count(10).build()));
 
         when(eventVolumeService.getByFacility(any(), any(), any()))
-                .thenReturn(List.of(FacilityEventCountDto.builder()
-                        .facilityId("fac-1").totalEvents(5).byResourceType(List.of()).build()));
+                .thenReturn(List.of(
+                        FacilityEventCountDto.builder().facilityId("fac-1").totalEvents(5).byResourceType(List.of()).build(),
+                        FacilityEventCountDto.builder().facilityId("fac-2").totalEvents(9).byResourceType(List.of()).build(),
+                        FacilityEventCountDto.builder().facilityId("fac-3").totalEvents(1).byResourceType(List.of()).build()));
 
         when(eventVolumeService.getByPractitioner(any(), any(), any(), any()))
                 .thenReturn(List.of(
@@ -169,6 +171,65 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/v1/insights/events/trends").param("resourceType", "Encounter"))
                 .andExpect(status().isOk());
         verify(eventVolumeService).getTrends("weekly", null, null, null, null, "Encounter");
+    }
+
+    @Test
+    void getByFacility_pagesWithTheNextCursor() throws Exception {
+        String body = mockMvc.perform(get("/v1/insights/events/by-facility").param("limit", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].facilityId").value(org.hamcrest.Matchers.contains("fac-1", "fac-2")))
+                .andExpect(jsonPath("$.pagination.hasMore").value(true))
+                .andReturn().getResponse().getContentAsString();
+        String next = com.jayway.jsonpath.JsonPath.read(body, "$.pagination.nextCursor");
+
+        mockMvc.perform(get("/v1/insights/events/by-facility").param("limit", "2").param("cursor", next))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].facilityId").value(org.hamcrest.Matchers.contains("fac-3")))
+                .andExpect(jsonPath("$.pagination.hasMore").value(false));
+    }
+
+    @Test
+    void getByFacility_withoutALimitReturnsEveryFacility() throws Exception {
+        when(eventVolumeService.getByFacility(any(), any(), any())).thenReturn(facilities(60));
+
+        mockMvc.perform(get("/v1/insights/events/by-facility"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(60))
+                .andExpect(jsonPath("$.data[59].facilityId").value("FAC-59"))
+                .andExpect(jsonPath("$.pagination.hasMore").value(false))
+                .andExpect(jsonPath("$.pagination.nextCursor").doesNotExist());
+    }
+
+    @Test
+    void getByFacility_aCursorWithoutALimitGivesAPageOf50() throws Exception {
+        when(eventVolumeService.getByFacility(any(), any(), any())).thenReturn(facilities(60));
+        String body = mockMvc.perform(get("/v1/insights/events/by-facility").param("limit", "5"))
+                .andReturn().getResponse().getContentAsString();
+        String next = com.jayway.jsonpath.JsonPath.read(body, "$.pagination.nextCursor");
+
+        mockMvc.perform(get("/v1/insights/events/by-facility").param("cursor", next))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(50))
+                .andExpect(jsonPath("$.data[0].facilityId").value("FAC-05"))
+                .andExpect(jsonPath("$.pagination.limit").value(50))
+                .andExpect(jsonPath("$.pagination.hasMore").value(true));
+    }
+
+    @Test
+    void getByFacility_rejectsALimitBelowOneAndACursorItDidNotIssue() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/by-facility").param("limit", "0"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/v1/insights/events/by-facility").param("cursor", "not base64!"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    /** {@code n} facilities, FAC-00 to FAC-(n-1), sorted by id as the service returns them. */
+    private static List<FacilityEventCountDto> facilities(int n) {
+        return java.util.stream.IntStream.range(0, n)
+                .mapToObj(i -> FacilityEventCountDto.builder().facilityId(String.format("FAC-%02d", i))
+                        .totalEvents(1).byResourceType(List.of()).build())
+                .toList();
     }
 
     @Test

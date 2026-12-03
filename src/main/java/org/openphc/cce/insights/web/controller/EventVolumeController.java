@@ -55,10 +55,13 @@ public class EventVolumeController {
             @RequestParam(required = false) String resourceType,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
-            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor) {
         List<FacilityEventCountDto> counts = eventVolumeService.getByFacility(resourceType, startDate, endDate);
-        return ResponseEntity.ok(ApiResponse.ok(counts));
+        // Paging only when asked: the dashboard reads this list whole, with no limit.
+        CursorPage<FacilityEventCountDto> page =
+                CursorPage.ofOptIn(counts, FacilityEventCountDto::getFacilityId, limit, cursor);
+        return ResponseEntity.ok(ApiResponse.page(page.items(), page.pagination()));
     }
 
     @GetMapping("/by-practitioner")
