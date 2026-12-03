@@ -614,19 +614,24 @@ public class StepInstanceRepositoryImpl
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
         var deviations = finalAs(DEVIATIONS, "d");
 
-        return dsl.select(
-                    DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).as("patient_id"),
-                    uniq("si.id").as("total_steps"),
-                    completedStepsAggregate("si")
-                )
-                .from(stepInstances)
-                .join(protocolInstances).on(DSL.condition(
-                        "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
-                .leftJoin(deviations).on(DSL.condition("d.step_instance_id = si.id"))
-                .where(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).in(patientIds))
-                .groupBy(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
-                .fetch()
-                .map(r -> toComplianceRow(r, "patient_id"));
+        // Grouped by the patient the list filters on, so every group lies within one chunk.
+        List<Object[]> result = new java.util.ArrayList<>();
+        for (List<String> chunk : chunkIds(patientIds)) {
+            result.addAll(dsl.select(
+                        DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).as("patient_id"),
+                        uniq("si.id").as("total_steps"),
+                        completedStepsAggregate("si")
+                    )
+                    .from(stepInstances)
+                    .join(protocolInstances).on(DSL.condition(
+                            "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
+                    .leftJoin(deviations).on(DSL.condition("d.step_instance_id = si.id"))
+                    .where(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).in(chunk))
+                    .groupBy(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
+                    .fetch()
+                    .map(r -> toComplianceRow(r, "patient_id")));
+        }
+        return result;
     }
 
     @Override
