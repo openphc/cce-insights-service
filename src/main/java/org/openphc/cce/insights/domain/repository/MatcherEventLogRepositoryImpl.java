@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.domain.repository;
 
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Table;
@@ -28,6 +29,19 @@ public class MatcherEventLogRepositoryImpl
     @Override
     protected String getTableName() {
         return MATCHER_EVENT_LOGS.getName();
+    }
+
+    /**
+     * Pairs a matcher_event_logs row ({@code cel}) with the inbound_event_logs row ({@code iel}) of the
+     * same event. A CloudEvents id identifies an event only together with its source (the collector
+     * deduplicates on the pair), and different sources do reuse ids: joined on the id alone, such an
+     * event pairs with the other source's row too and is counted once per extra pairing.
+     */
+    static Condition sameEvent() {
+        return DSL.condition("iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()
+                + " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()
+                + " AND iel." + INBOUND_EVENT_LOGS.SOURCE.getName()
+                + " = cel." + MATCHER_EVENT_LOGS.SOURCE.getName());
     }
 
     // ══════════════════════════════════════════════════════════════════════════════
@@ -105,9 +119,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.val("").as("action_id"),
                     DSL.val("").as("matched_step_instance_id"))
                   .from(iel)
-                  .leftJoin(cel).on(DSL.condition(
-                          "cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .leftJoin(cel).on(sameEvent())
                   .leftJoin(fac).on(DSL.condition(
                           "fac.facility_id = iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()))
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()).eq(subject))
@@ -141,9 +153,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.val("").as("action_id"),
                     DSL.val("").as("matched_step_instance_id"))
                   .from(cel)
-                  .leftJoin(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .leftJoin(iel).on(sameEvent())
                   .leftJoin(fac).on(DSL.condition(
                           "fac.facility_id = iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()))
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.ID.getName()).in(ids))
@@ -200,9 +210,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()),
                     DSL.field("JSONExtractRaw(iel." + INBOUND_EVENT_LOGS.RAW_PAYLOAD.getName() + ", 'data')"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName())
                           .in("Encounter", "Observation", "MedicationRequest", "Procedure", "Consent"))
@@ -234,9 +242,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()),
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()).ne(""))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
@@ -257,9 +263,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()),
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()).ne(""))
                   .and(eventTimeWithin("iel", startDate, endDate))
@@ -285,9 +289,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()),
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()).ne(""))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
@@ -314,9 +316,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()),
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()).ne(""))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
@@ -344,9 +344,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()),
                     DSL.field("count()", Long.class).as("event_count"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
@@ -370,9 +368,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()),
                     DSL.field("count()", Long.class))
                   .from(cel)
-                  .leftJoin(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .leftJoin(iel).on(sameEvent())
                   .where(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()))
@@ -393,9 +389,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()),
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()).ne(""))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
@@ -420,9 +414,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("uniqExact(pi.id)", Long.class).as("total_enrollments"),
                     DSL.field("count()", Long.class).as("total_events"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .leftJoin(pi).on(DSL.condition(
                           "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() +
                           " = iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()))
@@ -448,9 +440,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()),
                     DSL.field("uniq(pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + ")", Long.class).as("patient_count"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .join(pi).on(DSL.condition(
                           "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() +
                           " = iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()))
@@ -475,9 +465,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()),
                     DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .join(pi).on(DSL.condition(
                           "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() +
                           " = iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()))
@@ -522,9 +510,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("count()", Long.class).as("event_count"),
                     DSL.field("uniq(iel." + INBOUND_EVENT_LOGS.SUBJECT.getName() + ")", Long.class).as("patient_count"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()).ne(""))
                   .and(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .groupBy(
@@ -551,9 +537,7 @@ public class MatcherEventLogRepositoryImpl
                     DSL.field("count()", Long.class).as("event_count"),
                     DSL.field("uniq(iel." + INBOUND_EVENT_LOGS.SUBJECT.getName() + ")", Long.class).as("patient_count"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(sameEvent())
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()).ne(""))
                   .and(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(eventTimeWithin("iel", startDate, endDate))
