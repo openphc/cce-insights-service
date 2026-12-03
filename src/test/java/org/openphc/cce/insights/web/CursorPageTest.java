@@ -93,6 +93,35 @@ class CursorPageTest {
     }
 
     @Test
+    void optInWithNeitherLimitNorCursorGivesTheWholeList() {
+        List<String> many = IntStream.range(0, 60).mapToObj(i -> String.format("%02d", i)).toList();
+
+        CursorPage<String> page = CursorPage.ofOptIn(many, Function.identity(), null, null);
+
+        assertThat(page.items()).isEqualTo(many);
+        assertThat(page.pagination().isHasMore()).isFalse();
+        assertThat(page.pagination().getNextCursor()).isNull();
+    }
+
+    @Test
+    void optInWithALimitPages() {
+        CursorPage<String> page = CursorPage.ofOptIn(KEYS, Function.identity(), 2, null);
+
+        assertThat(page.items()).containsExactly("a", "b");
+        assertThat(page.pagination().isHasMore()).isTrue();
+    }
+
+    @Test
+    void optInWithACursorButNoLimitUsesTheDefaultPageSize() {
+        List<String> many = IntStream.range(0, 60).mapToObj(i -> String.format("%02d", i)).toList();
+        String afterFirst = CursorPage.of(many, Function.identity(), 1, null).pagination().getNextCursor();
+
+        CursorPage<String> page = CursorPage.ofOptIn(many, Function.identity(), null, afterFirst);
+
+        assertThat(page.items()).hasSize(CursorPage.DEFAULT_LIMIT).startsWith("01");
+    }
+
+    @Test
     void anEmptyListIsOneEmptyLastPage() {
         CursorPage<String> page = CursorPage.of(List.<String>of(), Function.identity(), 50, null);
 

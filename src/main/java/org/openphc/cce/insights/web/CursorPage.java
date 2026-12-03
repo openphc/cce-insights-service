@@ -22,6 +22,9 @@ public record CursorPage<T>(List<T> items, PaginationDto pagination) {
     /** The largest page the API serves (api-reference: "Page size (max 200)"). */
     public static final int MAX_LIMIT = 200;
 
+    /** The page size when the caller sends a cursor but no limit. */
+    public static final int DEFAULT_LIMIT = 50;
+
     /**
      * The page of {@code sortedByKey} that follows {@code cursor}. The list must be sorted by
      * {@code key} in ascending order, and each key must be unique.
@@ -34,6 +37,24 @@ public record CursorPage<T>(List<T> items, PaginationDto pagination) {
         boolean hasMore = end < sortedByKey.size();
         String nextCursor = hasMore ? cursorFor(key.apply(items.get(items.size() - 1))) : null;
         return new CursorPage<>(items, new PaginationDto(size, nextCursor, hasMore));
+    }
+
+    /**
+     * Paging that the caller turns on. With neither {@code limit} nor {@code cursor}, the whole list
+     * comes back as one last page. A cursor without a limit uses {@link #DEFAULT_LIMIT}.
+     */
+    public static <T> CursorPage<T> ofOptIn(List<T> sortedByKey, Function<T, String> key,
+                                            Integer limit, String cursor) {
+        boolean pagingAsked = limit != null || (cursor != null && !cursor.isEmpty());
+        if (!pagingAsked) {
+            return whole(sortedByKey);
+        }
+        return of(sortedByKey, key, limit != null ? limit : DEFAULT_LIMIT, cursor);
+    }
+
+    /** The whole list as one last page: no next cursor, and its limit is the number of items. */
+    static <T> CursorPage<T> whole(List<T> items) {
+        return new CursorPage<>(List.copyOf(items), new PaginationDto(items.size(), null, false));
     }
 
     /** The page size asked for, capped at {@link #MAX_LIMIT}. Less than 1 is the caller's mistake. */

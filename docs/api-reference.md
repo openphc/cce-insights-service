@@ -177,8 +177,8 @@ List patients enrolled in a protocol, filterable by compliance status.
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": "eyJpZCI6MTIzfQ==",
-    "has_more": true
+    "nextCursor": "eyJpZCI6MTIzfQ==",
+    "hasMore": true
   }
 }
 ```
@@ -631,8 +631,8 @@ List deviations with filtering, sorting, and pagination.
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": "eyJpZCI6NDU2fQ==",
-    "has_more": false
+    "nextCursor": "eyJpZCI6NDU2fQ==",
+    "hasMore": false
   }
 }
 ```
@@ -899,6 +899,11 @@ Event counts grouped by FHIR `resourceType` with optional facility and date rang
 
 Event counts grouped by facility, with resource type breakdown per facility.
 
+Results are sorted by `facilityId`. Paging is optional:
+- Without `limit` or `cursor`, every facility comes back in one response. `pagination.hasMore` is `false` and `pagination.nextCursor` is `null`.
+- With `limit`, you get pages of up to 200 facilities. To get the next page, pass `pagination.nextCursor` as `cursor`. A page never repeats or skips a facility.
+- A `cursor` without `limit` gives a page of 50.
+
 **Required Scope:** `dashboard:read`
 
 **Query Parameters:**
@@ -908,7 +913,7 @@ Event counts grouped by facility, with resource type breakdown per facility.
 | `resourceType` | String | — | Filter by FHIR resource type |
 | `startDate` | ISO 8601 | — | Start of date range |
 | `endDate` | ISO 8601 | — | End of date range |
-| `limit` | Integer | `50` | Page size (max 200) |
+| `limit` | Integer | — (every facility) | Page size (max 200). Optional: without it, every facility is returned |
 | `cursor` | String | — | Pagination cursor |
 
 **Response: `200 OK`**
@@ -941,8 +946,8 @@ Event counts grouped by facility, with resource type breakdown per facility.
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": null,
-    "has_more": false
+    "nextCursor": null,
+    "hasMore": false
   }
 }
 ```
@@ -1000,8 +1005,8 @@ Results are sorted by `practitionerRef`. To get the next page, pass the next cur
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": null,
-    "has_more": false
+    "nextCursor": null,
+    "hasMore": false
   }
 }
 ```
@@ -1539,8 +1544,8 @@ Facility leaderboard ranked by compliance rate, deviation count, or event volume
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": null,
-    "has_more": false
+    "nextCursor": null,
+    "hasMore": false
   }
 }
 ```
@@ -1803,8 +1808,8 @@ Patients with deviations across multiple protocols or multiple steps within the 
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": null,
-    "has_more": false
+    "nextCursor": null,
+    "hasMore": false
   }
 }
 ```
