@@ -208,18 +208,18 @@ flowchart TD
 flowchart TD
     A[GET /v1/insights/events/summary] --> B[Parse filters:<br/>facilityId, source,<br/>startDate, endDate]
 
-    B --> C[Query 1: By facility<br/>GROUP BY facility_id]
-    B --> D[Query 2: By resource type<br/>GROUP BY data resourceType]
+    B --> C[Query 1: By facility<br/>GROUP BY facility_id<br/>top 10]
+    B --> D[Query 2: By resource type<br/>non-duplicate events with a resource type<br/>same query as /by-resource-type]
     B --> E[Query 3: By source<br/>GROUP BY source via inbound_event]
-    B --> F[Query 4: Processing status<br/>GROUP BY processing_status]
+    B --> F[Query 4: Processing status<br/>events with a resource type<br/>GROUP BY processing_status]
 
-    C --> G[Calculate totalEvents<br/>from facility counts]
-    D --> G
-    E --> G
+    F --> G[totalEvents = matched + zeroMatch<br/>duplicates left out;<br/>equals the sum of byResourceType]
+    F --> H[buildProcessingStatusBreakdown:<br/>For each status compute<br/>count + percentage of all three]
 
-    F --> H[buildProcessingStatusBreakdown:<br/>For each status compute<br/>count + percentage]
-
-    G --> I[Compose EventVolumeSummaryDto]
+    C --> I[Compose EventVolumeSummaryDto]
+    D --> I
+    E --> I
+    G --> I
     H --> I
 
     I --> J[Return composite response<br/>with processingStatusBreakdown:<br/>matched/zeroMatch/duplicate<br/>each with count + percentage]

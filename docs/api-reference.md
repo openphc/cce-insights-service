@@ -638,7 +638,7 @@ Event volume endpoints provide aggregate counts of clinical events received by C
 
 High-level event volume summary with breakdowns by resource type, facility, and processing status.
 
-`totalEvents` counts the non-duplicate events that have a FHIR resource type. So it equals `matched + zeroMatch`, and the sum of `/by-resource-type` for the same filters. The status percentages are shares of all three statuses.
+`totalEvents` counts the non-duplicate events that have a FHIR resource type. So it equals `matched + zeroMatch`, and the sum of `byResourceType`. `byResourceType` is the same list `/by-resource-type` gives for the same filters. The status percentages are shares of all three statuses.
 
 **Required Scope:** `dashboard:read`
 
@@ -663,13 +663,13 @@ High-level event volume summary with breakdowns by resource type, facility, and 
       "duplicate": { "count": 120, "percentage": 1.0 }
     },
     "byResourceType": [
-      { "resourceType": "Encounter", "count": 4080 },
-      { "resourceType": "Observation", "count": 3850 },
-      { "resourceType": "Condition", "count": 1600 },
-      { "resourceType": "MedicationRequest", "count": 1200 },
-      { "resourceType": "ServiceRequest", "count": 820 },
-      { "resourceType": "Immunization", "count": 450 },
-      { "resourceType": "Procedure", "count": 360 }
+      { "resourceType": "Encounter", "count": 4080, "percentage": 33.0 },
+      { "resourceType": "Observation", "count": 3850, "percentage": 31.1 },
+      { "resourceType": "Condition", "count": 1600, "percentage": 12.9 },
+      { "resourceType": "MedicationRequest", "count": 1200, "percentage": 9.7 },
+      { "resourceType": "ServiceRequest", "count": 820, "percentage": 6.6 },
+      { "resourceType": "Immunization", "count": 450, "percentage": 3.6 },
+      { "resourceType": "Procedure", "count": 360, "percentage": 2.9 }
     ],
     "byFacility": [
       { "facilityId": "0002", "count": 3200 },
@@ -859,6 +859,8 @@ Event counts grouped by facility, with resource type breakdown per facility.
 ### 4.5 GET `/v1/insights/events/by-practitioner`
 
 Event counts grouped by practitioner, with resource type breakdown. Practitioner references are extracted from the `event_log.data` JSONB payload using resource-type-specific paths (e.g., `participant[0].individual.reference` for Encounter, `performer[0].reference` for Observation).
+
+Results are sorted by `practitionerRef`. To get the next page, pass the next cursor from `pagination` as `cursor`. A page never repeats or skips a practitioner.
 
 **Required Scope:** `dashboard:read`
 

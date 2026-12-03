@@ -43,7 +43,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                         .bySource(List.of())
                         .build());
 
-        when(eventVolumeService.getTrends(anyString(), any(), any(), any(), any()))
+        when(eventVolumeService.getTrends(anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(EventVolumeTrendDto.builder()
                         .interval("monthly")
                         .trends(List.of(EventVolumeTrendDto.TrendPoint.builder()
@@ -58,9 +58,11 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                 .thenReturn(List.of(FacilityEventCountDto.builder()
                         .facilityId("fac-1").totalEvents(5).byResourceType(List.of()).build()));
 
-        when(eventVolumeService.getByPractitioner(any(), any(), any()))
-                .thenReturn(List.of(PractitionerEventCountDto.builder()
-                        .practitionerRef("prac-1").totalEvents(3).byResourceType(List.of()).build()));
+        when(eventVolumeService.getByPractitioner(any(), any(), any(), any()))
+                .thenReturn(List.of(
+                        PractitionerEventCountDto.builder().practitionerRef("Practitioner/1").totalEvents(3).byResourceType(List.of()).build(),
+                        PractitionerEventCountDto.builder().practitionerRef("Practitioner/2").totalEvents(8).byResourceType(List.of()).build(),
+                        PractitionerEventCountDto.builder().practitionerRef("Practitioner/3").totalEvents(1).byResourceType(List.of()).build()));
 
         when(eventVolumeService.getBySource(any(), any(), any()))
                 .thenReturn(List.of(SourceSystemCountDto.builder()
@@ -152,7 +154,53 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
     void getByPractitioner_passesTheFacilityFilter() throws Exception {
         mockMvc.perform(get("/v1/insights/events/by-practitioner").param("facilityId", "FAC-1"))
                 .andExpect(status().isOk());
-        verify(eventVolumeService).getByPractitioner("FAC-1", null, null);
+        verify(eventVolumeService).getByPractitioner("FAC-1", null, null, null);
+    }
+
+    @Test
+    void getByPractitioner_passesTheResourceTypeFilter() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/by-practitioner").param("resourceType", "Encounter"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getByPractitioner(null, "Encounter", null, null);
+    }
+
+    @Test
+    void getTrends_passesTheResourceTypeFilter() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/trends").param("resourceType", "Encounter"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getTrends("weekly", null, null, null, null, "Encounter");
+    }
+
+    @Test
+    void getByPractitioner_pagesWithTheNextCursor() throws Exception {
+        String body = mockMvc.perform(get("/v1/insights/events/by-practitioner").param("limit", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].practitionerRef")
+                        .value(org.hamcrest.Matchers.contains("Practitioner/1", "Practitioner/2")))
+                .andExpect(jsonPath("$.pagination.limit").value(2))
+                .andExpect(jsonPath("$.pagination.hasMore").value(true))
+                .andReturn().getResponse().getContentAsString();
+        String next = com.jayway.jsonpath.JsonPath.read(body, "$.pagination.nextCursor");
+
+        mockMvc.perform(get("/v1/insights/events/by-practitioner").param("limit", "2").param("cursor", next))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[*].practitionerRef").value(org.hamcrest.Matchers.contains("Practitioner/3")))
+                .andExpect(jsonPath("$.pagination.hasMore").value(false))
+                .andExpect(jsonPath("$.pagination.nextCursor").doesNotExist());
+    }
+
+    @Test
+    void getByPractitioner_capsTheLimitAt200() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/by-practitioner").param("limit", "500"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagination.limit").value(200));
+    }
+
+    @Test
+    void getByPractitioner_rejectsACursorItDidNotReturn() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/by-practitioner").param("cursor", "not base64!"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
     }
 
     @Test

@@ -31,4 +31,13 @@ class InboundEventRepositoryImplTest {
         assertThat(sql).hasSize(2).allSatisfy(statement -> assertThat(statement).contains(
                 "(iel.cloudevents_id, iel.source) NOT IN (SELECT cloudevents_id, source FROM matcher_event_logs"));
     }
+
+    @Test
+    void trendsCanBeNarrowedToOneResourceType() {
+        repository.findEventTrends("week", null, "spice", "Encounter", null, null);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("? = '' OR iel.resource_type = ?")
+                .doesNotContain("Encounter"));
+    }
 }
