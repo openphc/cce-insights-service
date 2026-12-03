@@ -216,8 +216,8 @@ deduplicated to **one row per patient** (most recent enrollment in the filtered 
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": "eyJpZCI6MTIzfQ==",
-    "has_more": true
+    "nextCursor": "eyJpZCI6MTIzfQ==",
+    "hasMore": true
   }
 }
 ```
