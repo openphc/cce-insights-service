@@ -30,12 +30,8 @@ public class ExportService {
         writer.println("patient_id,protocol_canonical,status,enrolled_at," +
                 "total_steps,completed_steps,overdue_steps,missed_steps,compliance_rate");
 
-        List<ProtocolInstance> instances;
-        if (protocolDefinitionId != null) {
-            instances = protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId);
-        } else {
-            instances = protocolInstanceRepository.findAll();
-        }
+        List<ProtocolInstance> instances = protocolInstanceRepository.findForComplianceExport(
+                protocolDefinitionId, facilityId, startDate, endDate);
 
         List<UUID> instanceIds = instances.stream().map(ProtocolInstance::getId).collect(Collectors.toList());
         Map<UUID, List<StepInstance>> stepsByInstance = stepInstanceRepository
@@ -67,12 +63,8 @@ public class ExportService {
 
     public List<Map<String, Object>> exportComplianceJson(UUID protocolDefinitionId, String facilityId,
                                                            OffsetDateTime startDate, OffsetDateTime endDate) {
-        List<ProtocolInstance> instances;
-        if (protocolDefinitionId != null) {
-            instances = protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId);
-        } else {
-            instances = protocolInstanceRepository.findAll();
-        }
+        List<ProtocolInstance> instances = protocolInstanceRepository.findForComplianceExport(
+                protocolDefinitionId, facilityId, startDate, endDate);
 
         List<UUID> instanceIds = instances.stream().map(ProtocolInstance::getId).collect(Collectors.toList());
         Map<UUID, List<StepInstance>> stepsByInstance = stepInstanceRepository
