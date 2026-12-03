@@ -122,6 +122,15 @@ public class MatcherEventLogRepositoryImpl
         if (matcherEventIds == null || matcherEventIds.isEmpty()) return List.of();
         List<String> ids = matcherEventIds.stream().map(UUID::toString).toList();
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
+        // One query per chunk: a single IN list of thousands of UUIDs exceeds max_query_size.
+        List<MatcherEventLog> result = new java.util.ArrayList<>();
+        for (List<String> chunk : chunkIds(ids)) {
+            result.addAll(findByMatcherEventIdChunk(cel, chunk));
+        }
+        return result;
+    }
+
+    private List<MatcherEventLog> findByMatcherEventIdChunk(Table<?> cel, List<String> ids) {
         return dsl.select(
                     DSL.field("cel." + MATCHER_EVENT_LOGS.ID.getName()).as("id"),
                     DSL.field("cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()).as("cloudevents_id"),

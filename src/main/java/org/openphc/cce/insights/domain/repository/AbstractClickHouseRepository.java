@@ -83,11 +83,15 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
         List<String> idList = new ArrayList<>();
         StreamSupport.stream(ids.spliterator(), false).forEach(id -> idList.add(id.toString()));
         if (idList.isEmpty()) return List.of();
-        return dsl.select(DSL.asterisk())
-                  .from(baseTable())
-                  .where(DSL.field("id").in(idList))
-                  .fetch()
-                  .map(this::fromRecord);
+        List<T> result = new ArrayList<>();
+        for (List<String> chunk : chunkIds(idList)) {
+            result.addAll(dsl.select(DSL.asterisk())
+                    .from(baseTable())
+                    .where(DSL.field("id").in(chunk))
+                    .fetch()
+                    .map(this::fromRecord));
+        }
+        return result;
     }
 
     @Override
