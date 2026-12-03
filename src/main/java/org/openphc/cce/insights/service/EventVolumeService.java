@@ -125,12 +125,23 @@ public class EventVolumeService {
             key = "'vol-restype-' + (#facilityId ?: 'all') + '-' + (#source ?: 'all') + '-' + (#district ?: 'all') + '-' + #startDate + '-' + #endDate")
     public List<ResourceTypeCountDto> getByResourceType(String facilityId, String source, String district,
                                                         OffsetDateTime startDate, OffsetDateTime endDate) {
-        return inboundEventRepository.eventVolumeByResourceType(facilityId, source, district, startDate, endDate).stream()
-                .map(row -> ResourceTypeCountDto.builder()
-                        .resourceType((String) row[0])
-                        .count(((Number) row[1]).longValue())
-                        .build())
+        List<Object[]> rows = inboundEventRepository.eventVolumeByResourceType(facilityId, source, district, startDate, endDate);
+        long total = rows.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
+        return rows.stream()
+                .map(row -> {
+                    long count = ((Number) row[1]).longValue();
+                    return ResourceTypeCountDto.builder()
+                            .resourceType((String) row[0])
+                            .count(count)
+                            .percentage(percentage(count, total))
+                            .build();
+                })
                 .collect(Collectors.toList());
+    }
+
+    /** count as a percentage of total, to one decimal place; 0 when there is nothing to divide. */
+    static double percentage(long count, long total) {
+        return total > 0 ? Math.round(count * 1000.0 / total) / 10.0 : 0.0;
     }
 
     @Cacheable(value = "metrics",

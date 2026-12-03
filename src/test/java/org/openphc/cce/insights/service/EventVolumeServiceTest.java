@@ -6,11 +6,14 @@ import org.openphc.cce.insights.domain.repository.DailyKpiRepository;
 import org.openphc.cce.insights.domain.repository.InboundEventRepository;
 import org.openphc.cce.insights.web.dto.EventKpiDto;
 import org.openphc.cce.insights.web.dto.EventVolumeSummaryDto;
+import org.openphc.cce.insights.web.dto.ResourceTypeCountDto;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -116,5 +119,33 @@ class EventVolumeServiceTest {
 
         assertThat(dto.getMatchedRatePct()).isEqualTo(0.0);
         assertThat(dto.getZeroMatchRatePct()).isEqualTo(0.0);
+    }
+
+    @Test
+    void byResourceType_percentagesAddUpTo100() {
+        when(inboundRepo.eventVolumeByResourceType(any(), any(), any(), any(), any())).thenReturn(List.of(
+                new Object[]{"Encounter", 2L}, new Object[]{"Observation", 1L}));
+
+        List<ResourceTypeCountDto> rows = service.getByResourceType(null, null, null, null, null);
+
+        assertThat(rows).extracting(ResourceTypeCountDto::getPercentage).containsExactly(66.7, 33.3);
+        assertThat(rows.stream().mapToDouble(ResourceTypeCountDto::getPercentage).sum()).isEqualTo(100.0);
+    }
+
+    @Test
+    void byResourceType_passesItsFilters() {
+        when(inboundRepo.eventVolumeByResourceType(eq("FAC-1"), eq("spice"), isNull(), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{"Encounter", 3L}));
+
+        assertThat(service.getByResourceType("FAC-1", "spice", null, null, null)).singleElement()
+                .satisfies(row -> assertThat(row.getPercentage()).isEqualTo(100.0));
+    }
+
+    @Test
+    void byResourceType_withNoEventsHasNoPercentages() {
+        when(inboundRepo.eventVolumeByResourceType(any(), any(), any(), any(), any())).thenReturn(List.of());
+
+        assertThat(service.getByResourceType(null, null, null, null, null)).isEmpty();
+        assertThat(EventVolumeService.percentage(0, 0)).isZero();
     }
 }
