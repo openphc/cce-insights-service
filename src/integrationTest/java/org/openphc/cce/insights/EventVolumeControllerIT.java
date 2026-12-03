@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -41,7 +42,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                         .bySource(List.of())
                         .build());
 
-        when(eventVolumeService.getTrends(anyString(), any(), any(), any(), any(), any()))
+        when(eventVolumeService.getTrends(anyString(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(EventVolumeTrendDto.builder()
                         .interval("monthly")
                         .trends(List.of(EventVolumeTrendDto.TrendPoint.builder()
@@ -70,6 +71,13 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.interval").value("monthly"))
                 .andExpect(jsonPath("$.data.trends").isArray());
+    }
+
+    @Test
+    void getTrends_passesTheResourceTypeFilter() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/trends").param("interval", "monthly").param("resourceType", "Encounter"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getTrends("monthly", null, null, null, null, "Encounter", null);
     }
 
     @Test

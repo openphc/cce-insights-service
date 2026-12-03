@@ -148,4 +148,30 @@ class EventVolumeServiceTest {
         assertThat(service.getByResourceType(null, null, null, null, null)).isEmpty();
         assertThat(EventVolumeService.percentage(0, 0)).isZero();
     }
+
+    @Test
+    void summary_byResourceTypeIsFilledFromTheSameQueryAsByResourceType() {
+        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any())).thenReturn(proc(3, 3, 0, 0, 0));
+        when(inboundRepo.eventVolumeByFacilityAndType(any(), any(), any(), any(), any(), any())).thenReturn(List.of());
+        when(inboundRepo.eventVolumeBySource(any(), any(), any(), any())).thenReturn(List.of());
+        when(inboundRepo.eventVolumeByResourceType(eq("FAC-1"), eq("spice"), isNull(), any(), any())).thenReturn(List.of(
+                new Object[]{"Encounter", 2L}, new Object[]{"Observation", 1L}));
+
+        EventVolumeSummaryDto dto = service.getSummary("FAC-1", "spice", null, null, null);
+
+        assertThat(dto.getByResourceType()).extracting(ResourceTypeCountDto::getResourceType)
+                .containsExactly("Encounter", "Observation");
+        assertThat(dto.getByResourceType()).extracting(ResourceTypeCountDto::getPercentage)
+                .containsExactly(66.7, 33.3);
+    }
+
+    @Test
+    void trends_passTheResourceTypeFilter() {
+        when(inboundRepo.eventVolumeTrends(any(), any(), any(), eq("Encounter"), any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{java.time.OffsetDateTime.parse("2026-11-02T00:00:00Z"), "Encounter", 5L}));
+
+        var trends = service.getTrends("weekly", null, null, null, null, "Encounter", null).getTrends();
+
+        assertThat(trends).singleElement().satisfies(point -> assertThat(point.getTotal()).isEqualTo(5));
+    }
 }

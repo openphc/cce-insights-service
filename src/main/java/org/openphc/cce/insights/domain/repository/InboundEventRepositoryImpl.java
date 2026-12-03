@@ -497,9 +497,9 @@ public class InboundEventRepositoryImpl
     }
 
     @Override
-    public List<Object[]> eventVolumeTrends(String interval, String facilityId, String source, String district,
-                                            OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId); String src = str(source);
+    public List<Object[]> eventVolumeTrends(String interval, String facilityId, String source, String resourceType,
+                                            String district, OffsetDateTime startDate, OffsetDateTime endDate) {
+        String fid = str(facilityId); String src = str(source); String rt = str(resourceType);
         String periodExpr = dateTruncExpr(interval, "hour");
         return dsl.select(DSL.field(DSL.sql(periodExpr)).as("period"), DSL.field("resource_type"),
                           DSL.field("sum(event_count)", Long.class).as("cnt"))
@@ -507,6 +507,7 @@ public class InboundEventRepositoryImpl
                   .where(DSL.condition("? = '' OR facility_id = ?", fid, fid))
                   .and(districtScope("facility_id", district))
                   .and(DSL.condition("? = '' OR source = ?", src, src))
+                  .and(DSL.condition("? = '' OR resource_type = ?", rt, rt))
                   .and(DSL.condition("toDate(hour) >= toDate(parseDateTime64BestEffort(?))", dtStart(startDate)))
                   .and(DSL.condition("toDate(hour) <= toDate(parseDateTime64BestEffort(?))", dtEnd(endDate)))
                   .groupBy(DSL.field(DSL.sql("period")), DSL.field("resource_type"))

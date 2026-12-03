@@ -42,7 +42,7 @@ public class EventVolumeController {
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
         EventVolumeTrendDto trends = eventVolumeService.getTrends(
-                interval, startDate, endDate, facilityId, source, district);
+                interval, startDate, endDate, facilityId, source, resourceType, district);
         return ResponseEntity.ok(ApiResponse.ok(trends));
     }
 
