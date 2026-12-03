@@ -35,4 +35,23 @@ class MatcherEventLogRepositoryImplTest {
 
         assertThat(sql).hasSize(3).allSatisfy(statement -> assertThat(statement).contains(SAME_EVENT));
     }
+
+    @Test
+    void theProcessingStatusBreakdownCountsTheSameJoinedEventsAsTheOtherCounts() {
+        repository.countByProcessingStatus(null, "spice", null, null);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .doesNotContainIgnoringCase("left outer join")
+                .containsIgnoringCase("join")
+                .contains(SAME_EVENT)
+                .contains("iel.source = ?"));
+    }
+
+    @Test
+    void facilityCountsCanBeNarrowedToOneSource() {
+        repository.countByFacility(null, "spice", null, null);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("iel.facility_id = ?").contains("iel.source = ?"));
+    }
 }
