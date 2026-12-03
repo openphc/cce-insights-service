@@ -256,6 +256,14 @@ public class MatcherEventLogRepositoryImpl
 
     @Override
     public List<Object[]> countByFacility(OffsetDateTime startDate, OffsetDateTime endDate) {
+        return countByFacility(null, null, startDate, endDate);
+    }
+
+    @Override
+    public List<Object[]> countByFacility(String facilityId, String source,
+                                          OffsetDateTime startDate, OffsetDateTime endDate) {
+        String fid = str(facilityId);
+        String src = str(source);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -266,6 +274,8 @@ public class MatcherEventLogRepositoryImpl
                   .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()).ne(""))
+                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(
                           DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()),
@@ -359,17 +369,22 @@ public class MatcherEventLogRepositoryImpl
     }
 
     @Override
-    public List<Object[]> countByProcessingStatus(String facilityId,
+    public List<Object[]> countByProcessingStatus(String facilityId, String source,
                                                     OffsetDateTime startDate, OffsetDateTime endDate) {
         String fid = str(facilityId);
+        String src = str(source);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
+        // An inner join, like every other event count: a matcher row whose inbound row is gone has no
+        // facility, source or clinical time, so a LEFT JOIN counted it only on unfiltered views and the
+        // breakdown disagreed with the totals computed from the joined rows.
         return dsl.select(
                     DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()),
                     DSL.field("count()", Long.class))
                   .from(cel)
-                  .leftJoin(iel).on(sameEvent())
+                  .join(iel).on(sameEvent())
                   .where(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()))
                   .fetch()

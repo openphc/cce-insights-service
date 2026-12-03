@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -32,7 +33,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        when(eventVolumeService.getSummary(any(), any()))
+        when(eventVolumeService.getSummary(any(), any(), any(), any()))
                 .thenReturn(EventVolumeSummaryDto.builder()
                         .totalEvents(10)
                         .processingStatusBreakdown(Map.of(
@@ -48,7 +49,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                                 .period("2026-03").total(5).byResourceType(Map.of("Encounter", 5L)).build()))
                         .build());
 
-        when(eventVolumeService.getByResourceType(any(), any()))
+        when(eventVolumeService.getByResourceType(any(), any(), any(), any()))
                 .thenReturn(List.of(ResourceTypeCountDto.builder()
                         .resourceType("Encounter").count(10).build()));
 
@@ -86,6 +87,20 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/v1/insights/events/summary"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.totalEvents").isNumber());
+    }
+
+    @Test
+    void getSummary_passesTheSourceAndFacilityFilters() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/summary").param("source", "spice").param("facilityId", "FAC-1"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getSummary("FAC-1", "spice", null, null);
+    }
+
+    @Test
+    void getByResourceType_passesTheSourceAndFacilityFilters() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/by-resource-type").param("source", "spice").param("facilityId", "FAC-1"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getByResourceType("FAC-1", "spice", null, null);
     }
 
     @Test

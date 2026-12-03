@@ -22,7 +22,7 @@ public class EventVolumeController {
             @RequestParam(required = false) String source,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
-        EventVolumeSummaryDto summary = eventVolumeService.getSummary(startDate, endDate);
+        EventVolumeSummaryDto summary = eventVolumeService.getSummary(facilityId, source, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(summary));
     }
 
@@ -45,7 +45,7 @@ public class EventVolumeController {
             @RequestParam(required = false) String source,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
-        List<ResourceTypeCountDto> counts = eventVolumeService.getByResourceType(startDate, endDate);
+        List<ResourceTypeCountDto> counts = eventVolumeService.getByResourceType(facilityId, source, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(counts));
     }
 
