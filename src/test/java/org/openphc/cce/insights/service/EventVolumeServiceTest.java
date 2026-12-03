@@ -56,6 +56,20 @@ class EventVolumeServiceTest {
     }
 
     @Test
+    void trends_leaveOutEventsWithoutAClinicalTime() {
+        when(matcherEventLogRepository.findEventTrends(any(), any(), any(), any(), any(), any())).thenReturn(List.of(
+                new Object[]{null, "Encounter", 3L},
+                new Object[]{java.time.OffsetDateTime.parse("2026-11-02T00:00:00Z"), "Encounter", 5L}));
+
+        var trends = service.getTrends("weekly", null, null, null, null).getTrends();
+
+        assertThat(trends).singleElement().satisfies(point -> {
+            assertThat(point.getPeriod()).isEqualTo("2026-11-02");
+            assertThat(point.getTotal()).isEqualTo(5);
+        });
+    }
+
+    @Test
     void byResourceType_percentagesAddUpTo100() {
         when(matcherEventLogRepository.countByResourceType(isNull(), isNull(), any(), any())).thenReturn(List.of(
                 new Object[]{"Encounter", 2L}, new Object[]{"Observation", 1L}));
