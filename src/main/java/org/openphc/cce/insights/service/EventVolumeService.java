@@ -23,15 +23,22 @@ public class EventVolumeService {
     private final InboundEventRepository inboundEventRepository;
     private final ObjectMapper objectMapper;
 
-    @Cacheable(value = "metrics", key = "'vol-summary-' + #startDate + '-' + #endDate")
-    public EventVolumeSummaryDto getSummary(OffsetDateTime startDate, OffsetDateTime endDate) {
-        List<Object[]> byFacility = matcherEventLogRepository.countByFacility(startDate, endDate);
-        List<Object[]> byResourceType = matcherEventLogRepository.countByResourceType(null, null, startDate, endDate);
+    @Cacheable(value = "metrics",
+            key = "'vol-summary-' + #facilityId + '-' + #source + '-' + #startDate + '-' + #endDate")
+    public EventVolumeSummaryDto getSummary(String facilityId, String source,
+                                            OffsetDateTime startDate, OffsetDateTime endDate) {
+        List<Object[]> byFacility = matcherEventLogRepository.countByFacility(facilityId, source, startDate, endDate);
         // Source counts from inbound_event — captures ALL received events, not just compliance-matched
-        List<Object[]> bySource = inboundEventRepository.countBySource(null, startDate, endDate);
-        List<Object[]> byProcessingStatus = matcherEventLogRepository.countByProcessingStatus(null, startDate, endDate);
+        List<Object[]> bySource = inboundEventRepository.countBySource(facilityId, startDate, endDate).stream()
+                .filter(r -> source == null || source.isBlank() || source.equals(r[0]))
+                .toList();
+        List<Object[]> byProcessingStatus = matcherEventLogRepository.countByProcessingStatus(
+                facilityId, source, startDate, endDate);
 
-        long totalEvents = byResourceType.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
+        // The total is the sum of the processing-status breakdown it is shown with, so the two always
+        // describe the same events (previously it came from another query that left out duplicates and
+        // matcher rows without an inbound row, and the parts exceeded the whole).
+        long totalEvents = byProcessingStatus.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
 
         List<EventVolumeSummaryDto.FacilityCount> facilityTop = new ArrayList<>();
         Map<String, Long> facilityTotals = new LinkedHashMap<>();
@@ -77,11 +84,10 @@ public class EventVolumeService {
         for (Object[] row : rows) {
             String status = (String) row[0];
             long count = ((Number) row[1]).longValue();
-            double percentage = total > 0 ? Math.round(count * 1000.0 / total) / 10.0 : 0.0;
             String key = mapStatusKey(status);
             breakdown.put(key, EventVolumeSummaryDto.StatusCount.builder()
                     .count(count)
-                    .percentage(percentage)
+                    .percentage(percentage(count, total))
                     .build());
         }
         return breakdown;
@@ -97,14 +103,27 @@ public class EventVolumeService {
         }
     }
 
-    @Cacheable(value = "metrics", key = "'vol-restype-' + #startDate + '-' + #endDate")
-    public List<ResourceTypeCountDto> getByResourceType(OffsetDateTime startDate, OffsetDateTime endDate) {
-        return matcherEventLogRepository.countByResourceType(null, null, startDate, endDate).stream()
-                .map(row -> ResourceTypeCountDto.builder()
-                        .resourceType((String) row[0])
-                        .count(((Number) row[1]).longValue())
-                        .build())
+    @Cacheable(value = "metrics",
+            key = "'vol-restype-' + #facilityId + '-' + #source + '-' + #startDate + '-' + #endDate")
+    public List<ResourceTypeCountDto> getByResourceType(String facilityId, String source,
+                                                        OffsetDateTime startDate, OffsetDateTime endDate) {
+        List<Object[]> rows = matcherEventLogRepository.countByResourceType(facilityId, source, startDate, endDate);
+        long total = rows.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
+        return rows.stream()
+                .map(row -> {
+                    long count = ((Number) row[1]).longValue();
+                    return ResourceTypeCountDto.builder()
+                            .resourceType((String) row[0])
+                            .count(count)
+                            .percentage(percentage(count, total))
+                            .build();
+                })
                 .collect(Collectors.toList());
+    }
+
+    /** count as a percentage of total, to one decimal place; 0 when there is nothing to divide. */
+    static double percentage(long count, long total) {
+        return total > 0 ? Math.round(count * 1000.0 / total) / 10.0 : 0.0;
     }
 
     @Cacheable(value = "metrics", key = "'vol-facility-' + #startDate + '-' + #endDate")

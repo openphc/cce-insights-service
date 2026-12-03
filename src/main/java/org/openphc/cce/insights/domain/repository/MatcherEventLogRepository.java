@@ -33,6 +33,10 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
 
     List<Object[]> countByFacility(OffsetDateTime startDate, OffsetDateTime endDate);
 
+    /** (facility_id, resource_type, count) of non-duplicate events, optionally of one facility and/or source. */
+    List<Object[]> countByFacility(String facilityId, String source,
+                                   OffsetDateTime startDate, OffsetDateTime endDate);
+
     List<Object[]> countByPractitioner(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate);
 
     List<Object[]> countBySource(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate);
@@ -40,7 +44,9 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
     List<Object[]> findEventTrends(String interval, String facilityId, String source,
                                    String resourceType, OffsetDateTime startDate, OffsetDateTime endDate);
 
-    List<Object[]> countByProcessingStatus(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate);
+    /** (processing_status, count) of the events the matcher logged, optionally of one facility and/or source. */
+    List<Object[]> countByProcessingStatus(String facilityId, String source,
+                                           OffsetDateTime startDate, OffsetDateTime endDate);
 
     List<Object[]> findProcessingQualityBySource(String source, String facilityId,
                                                   OffsetDateTime startDate, OffsetDateTime endDate);
