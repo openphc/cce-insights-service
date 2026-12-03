@@ -86,4 +86,11 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isArray());
     }
+
+    @Test
+    void unknownPath_isNotFound() throws Exception {
+        mockMvc.perform(get("/v1/insights/no-such-endpoint"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+    }
 }
