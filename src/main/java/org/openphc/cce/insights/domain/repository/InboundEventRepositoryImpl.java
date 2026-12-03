@@ -281,20 +281,29 @@ public class InboundEventRepositoryImpl
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, String.class), r.get(2, Long.class)});
     }
 
+    /**
+     * The inbound event ({@code iel}) has no matcher_event_logs row. Matched on (cloudevents_id, source),
+     * the pair that identifies an event: on the id alone, an event lost by one source counted as seen
+     * when another source had an event with the same id.
+     */
+    private Condition notSeenByMatcher() {
+        return DSL.condition("(iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()
+                + ", iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + ") NOT IN (SELECT "
+                + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName() + ", " + MATCHER_EVENT_LOGS.SOURCE.getName()
+                + " FROM " + MATCHER_EVENT_LOGS.getName() + finalClause() + ")");
+    }
+
     @Override
     public List<Object[]> findPipelineLossBySource(String facilityId,
                                                      OffsetDateTime startDate, OffsetDateTime endDate) {
         String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
-        // Subquery: accepted events whose cloudevents_id is not in matcher_event_logs
-        var celSubquery = dsl.select(DSL.field(MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
-                             .from(DSL.table(DSL.sql(MATCHER_EVENT_LOGS.getName() + finalClause())));
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
                     DSL.field("count()", Long.class).as("lost_count"))
                   .from(iel)
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
-                  .and(DSL.field("iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()).notIn(celSubquery))
+                  .and(notSeenByMatcher())
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(DSL.condition(
                           "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
@@ -312,12 +321,10 @@ public class InboundEventRepositoryImpl
     public long countPipelineLoss(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
         String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
-        var celSubquery = dsl.select(DSL.field(MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
-                             .from(DSL.table(DSL.sql(MATCHER_EVENT_LOGS.getName() + finalClause())));
         Long r = dsl.select(DSL.field("count()", Long.class))
                     .from(iel)
                     .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
-                    .and(DSL.field("iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()).notIn(celSubquery))
+                    .and(notSeenByMatcher())
                     .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                     .and(DSL.condition(
                             "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
