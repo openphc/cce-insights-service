@@ -177,8 +177,8 @@ List patients enrolled in a protocol, filterable by compliance status.
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": "eyJpZCI6MTIzfQ==",
-    "has_more": true
+    "nextCursor": "eyJpZCI6MTIzfQ==",
+    "hasMore": true
   }
 }
 ```
@@ -631,8 +631,8 @@ List deviations with filtering, sorting, and pagination.
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": "eyJpZCI6NDU2fQ==",
-    "has_more": false
+    "nextCursor": "eyJpZCI6NDU2fQ==",
+    "hasMore": false
   }
 }
 ```
@@ -731,6 +731,8 @@ Event volume endpoints provide aggregate counts of clinical events received by C
 
 High-level event volume summary with breakdowns by resource type, facility, and processing status.
 
+`totalEvents` counts the non-duplicate events that have a FHIR resource type. So it equals `matched + zeroMatch`, and the sum of `byResourceType`. `byResourceType` is the same list `/by-resource-type` gives for the same filters. The status percentages are shares of all three statuses.
+
 **Required Scope:** `dashboard:read`
 
 **Query Parameters:**
@@ -747,20 +749,20 @@ High-level event volume summary with breakdowns by resource type, facility, and 
 ```json
 {
   "data": {
-    "totalEvents": 12480,
+    "totalEvents": 12360,
     "processingStatusBreakdown": {
       "matched": { "count": 9820, "percentage": 78.7 },
       "zeroMatch": { "count": 2540, "percentage": 20.4 },
-      "duplicate": { "count": 120, "percentage": 0.9 }
+      "duplicate": { "count": 120, "percentage": 1.0 }
     },
     "byResourceType": [
-      { "resourceType": "Encounter", "count": 4200 },
-      { "resourceType": "Observation", "count": 3850 },
-      { "resourceType": "Condition", "count": 1600 },
-      { "resourceType": "MedicationRequest", "count": 1200 },
-      { "resourceType": "ServiceRequest", "count": 820 },
-      { "resourceType": "Immunization", "count": 450 },
-      { "resourceType": "Procedure", "count": 360 }
+      { "resourceType": "Encounter", "count": 4080, "percentage": 33.0 },
+      { "resourceType": "Observation", "count": 3850, "percentage": 31.1 },
+      { "resourceType": "Condition", "count": 1600, "percentage": 12.9 },
+      { "resourceType": "MedicationRequest", "count": 1200, "percentage": 9.7 },
+      { "resourceType": "ServiceRequest", "count": 820, "percentage": 6.6 },
+      { "resourceType": "Immunization", "count": 450, "percentage": 3.6 },
+      { "resourceType": "Procedure", "count": 360, "percentage": 2.9 }
     ],
     "byFacility": [
       { "facilityId": "0002", "count": 3200 },
@@ -897,6 +899,11 @@ Event counts grouped by FHIR `resourceType` with optional facility and date rang
 
 Event counts grouped by facility, with resource type breakdown per facility.
 
+Results are sorted by `facilityId`. Paging is optional:
+- Without `limit` or `cursor`, every facility comes back in one response. `pagination.hasMore` is `false` and `pagination.nextCursor` is `null`.
+- With `limit`, you get pages of up to 200 facilities. To get the next page, pass `pagination.nextCursor` as `cursor`. A page never repeats or skips a facility.
+- A `cursor` without `limit` gives a page of 50.
+
 **Required Scope:** `dashboard:read`
 
 **Query Parameters:**
@@ -906,7 +913,7 @@ Event counts grouped by facility, with resource type breakdown per facility.
 | `resourceType` | String | — | Filter by FHIR resource type |
 | `startDate` | ISO 8601 | — | Start of date range |
 | `endDate` | ISO 8601 | — | End of date range |
-| `limit` | Integer | `50` | Page size (max 200) |
+| `limit` | Integer | — (every facility) | Page size (max 200). Optional: without it, every facility is returned |
 | `cursor` | String | — | Pagination cursor |
 
 **Response: `200 OK`**
@@ -939,8 +946,8 @@ Event counts grouped by facility, with resource type breakdown per facility.
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": null,
-    "has_more": false
+    "nextCursor": null,
+    "hasMore": false
   }
 }
 ```
@@ -950,6 +957,8 @@ Event counts grouped by facility, with resource type breakdown per facility.
 ### 4.5 GET `/v1/insights/events/by-practitioner`
 
 Event counts grouped by practitioner, with resource type breakdown. Practitioner references are extracted from the `event_log.data` JSONB payload using resource-type-specific paths (e.g., `participant[0].individual.reference` for Encounter, `performer[0].reference` for Observation).
+
+Results are sorted by `practitionerRef`. To get the next page, pass the next cursor from `pagination` as `cursor`. A page never repeats or skips a practitioner.
 
 **Required Scope:** `dashboard:read`
 
@@ -996,8 +1005,8 @@ Event counts grouped by practitioner, with resource type breakdown. Practitioner
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": null,
-    "has_more": false
+    "nextCursor": null,
+    "hasMore": false
   }
 }
 ```
@@ -1535,8 +1544,8 @@ Facility leaderboard ranked by compliance rate, deviation count, or event volume
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": null,
-    "has_more": false
+    "nextCursor": null,
+    "hasMore": false
   }
 }
 ```
@@ -1799,8 +1808,8 @@ Patients with deviations across multiple protocols or multiple steps within the 
   ],
   "pagination": {
     "limit": 50,
-    "next_cursor": null,
-    "has_more": false
+    "nextCursor": null,
+    "hasMore": false
   }
 }
 ```

@@ -56,6 +56,14 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
      */
     List<Object[]> findStepComplianceByPatientIds(List<String> patientIds);
 
+    /**
+     * The steps of the enrolments the compliance export lists (see
+     * {@link ProtocolInstanceRepository#findForComplianceExport}), in one query. The enrolments are
+     * selected inside the query, so no id list is sent, whatever their number.
+     */
+    List<StepInstance> findForComplianceExport(UUID protocolDefinitionId, String facilityId,
+                                               OffsetDateTime startDate, OffsetDateTime endDate);
+
     // Batch load — replaces per-instance findByProtocolInstanceId calls in paged loops
     List<StepInstance> findByProtocolInstanceIdIn(List<UUID> ids);
 
