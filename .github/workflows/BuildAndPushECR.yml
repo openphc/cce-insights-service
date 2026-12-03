@@ -92,6 +92,6 @@ jobs:
             --input - <<'JSON'
           {
             "ref": "main",
-            "inputs": { "target_env": "dev" }
+            "inputs": { "target_env": "dev", "service": "${{ github.event.repository.name }}" }
           }
           JSON
