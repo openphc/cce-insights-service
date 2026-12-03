@@ -5,6 +5,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -24,24 +26,42 @@ class EventVolumeServiceTest {
             new EventVolumeService(matcherEventLogRepository, inboundEventRepository, JsonMapper.builder().build());
 
     @Test
-    void summary_totalIsTheSumOfItsProcessingStatusBreakdown() {
-        when(matcherEventLogRepository.countByProcessingStatus(isNull(), isNull(), any(), any())).thenReturn(List.of(
+    void summary_totalLeavesOutDuplicates() {
+        when(matcherEventLogRepository.countResourceEventsByProcessingStatus(isNull(), isNull(), any(), any())).thenReturn(List.of(
                 new Object[]{"MATCHED", 70L}, new Object[]{"ZERO_MATCH", 25L}, new Object[]{"DUPLICATE", 5L}));
-        when(matcherEventLogRepository.countByFacility(isNull(), isNull(), any(), any())).thenReturn(List.of());
+        when(matcherEventLogRepository.countByFacility(isNull(), isNull(), isNull(), any(), any())).thenReturn(List.of());
         when(inboundEventRepository.countBySource(isNull(), any(), any())).thenReturn(List.of());
 
         EventVolumeSummaryDto summary = service.getSummary(null, null, null, null);
 
         var breakdown = summary.getProcessingStatusBreakdown();
-        assertThat(breakdown.get("matched").getCount() + breakdown.get("zeroMatch").getCount()
-                + breakdown.get("duplicate").getCount()).isEqualTo(summary.getTotalEvents()).isEqualTo(100);
+        assertThat(summary.getTotalEvents()).isEqualTo(95)
+                .isEqualTo(breakdown.get("matched").getCount() + breakdown.get("zeroMatch").getCount());
+        assertThat(breakdown.get("duplicate").getCount()).isEqualTo(5);
+        // The breakdown's percentages are shares of all three statuses.
+        assertThat(breakdown.get("matched").getPercentage()).isEqualTo(70.0);
+        assertThat(breakdown.get("duplicate").getPercentage()).isEqualTo(5.0);
+    }
+
+    @Test
+    void summary_countsTheEventsTheResourceTypeBreakdownCounts() {
+        when(matcherEventLogRepository.countResourceEventsByProcessingStatus(any(), any(), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{"MATCHED", 3L}));
+        when(matcherEventLogRepository.countByFacility(any(), any(), any(), any(), any())).thenReturn(List.of());
+        when(inboundEventRepository.countBySource(any(), any(), any())).thenReturn(List.of());
+
+        service.getSummary("FAC-1", "spice", null, null);
+
+        // Only events with a resource type, as /by-resource-type: not every event the matcher logged.
+        verify(matcherEventLogRepository).countResourceEventsByProcessingStatus("FAC-1", "spice", null, null);
+        verify(matcherEventLogRepository, never()).countByProcessingStatus(any(), any(), any(), any());
     }
 
     @Test
     void summary_ofOneSourceCountsOnlyThatSource() {
-        when(matcherEventLogRepository.countByProcessingStatus(isNull(), eq("spice"), any(), any()))
+        when(matcherEventLogRepository.countResourceEventsByProcessingStatus(isNull(), eq("spice"), any(), any()))
                 .thenReturn(List.<Object[]>of(new Object[]{"MATCHED", 4L}));
-        when(matcherEventLogRepository.countByFacility(isNull(), eq("spice"), any(), any()))
+        when(matcherEventLogRepository.countByFacility(isNull(), eq("spice"), isNull(), any(), any()))
                 .thenReturn(List.<Object[]>of(new Object[]{"FAC-1", "Encounter", 4L}));
         when(inboundEventRepository.countBySource(isNull(), any(), any()))
                 .thenReturn(List.of(new Object[]{"openmrs", 90L}, new Object[]{"spice", 6L}));
@@ -53,6 +73,33 @@ class EventVolumeServiceTest {
                 .satisfies(f -> assertThat(f.getCount()).isEqualTo(4));
         assertThat(summary.getBySource()).extracting(EventVolumeSummaryDto.SourceCount::getSource)
                 .containsExactly("spice");
+    }
+
+    @Test
+    void byFacility_passesTheResourceTypeFilter() {
+        when(matcherEventLogRepository.countByFacility(isNull(), isNull(), eq("Encounter"), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{"FAC-1", "Encounter", 7L}));
+
+        assertThat(service.getByFacility("Encounter", null, null)).singleElement()
+                .satisfies(f -> assertThat(f.getTotalEvents()).isEqualTo(7));
+    }
+
+    @Test
+    void byPractitioner_passesTheFacilityFilter() {
+        when(matcherEventLogRepository.findPractitionerCandidateEvents(any(), any(), any())).thenReturn(List.of());
+
+        service.getByPractitioner("FAC-1", null, null);
+
+        verify(matcherEventLogRepository).findPractitionerCandidateEvents(null, null, "FAC-1");
+    }
+
+    @Test
+    void bySource_passesTheFacilityFilter() {
+        when(inboundEventRepository.countEventsBySourceAndStatus(eq("FAC-1"), any(), any()))
+                .thenReturn(List.<Object[]>of(new Object[]{"spice", "ACCEPTED", 2L}));
+
+        assertThat(service.getBySource("FAC-1", null, null)).singleElement()
+                .satisfies(s -> assertThat(s.getTotalEvents()).isEqualTo(2));
     }
 
     @Test

@@ -3,6 +3,8 @@ package org.openphc.cce.insights.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -30,11 +32,13 @@ class ExportServiceTest {
     private final ExportService service = new ExportService(protocolInstanceRepository, stepInstanceRepository);
 
     private final UUID enrolment = UUID.randomUUID();
+    private final UUID enrolmentWithoutSteps = UUID.randomUUID();
 
     ExportServiceTest() {
         when(protocolInstanceRepository.findForComplianceExport(PROTOCOL, "FAC-1", START, END)).thenReturn(List.of(
-                ProtocolInstance.builder().id(enrolment).patientId("P-1").protocolCanonical("http://x|1").build()));
-        when(stepInstanceRepository.findByProtocolInstanceIdIn(any())).thenReturn(List.of(
+                ProtocolInstance.builder().id(enrolment).patientId("P-1").protocolCanonical("http://x|1").build(),
+                ProtocolInstance.builder().id(enrolmentWithoutSteps).patientId("P-2").protocolCanonical("http://x|1").build()));
+        when(stepInstanceRepository.findForComplianceExport(PROTOCOL, "FAC-1", START, END)).thenReturn(List.of(
                 StepInstance.builder().id(UUID.randomUUID()).protocolInstanceId(enrolment).completedAt(END).build(),
                 StepInstance.builder().id(UUID.randomUUID()).protocolInstanceId(enrolment).build()));
     }
@@ -44,10 +48,39 @@ class ExportServiceTest {
         List<Map<String, Object>> rows = service.exportComplianceJson(PROTOCOL, "FAC-1", START, END);
 
         verify(protocolInstanceRepository).findForComplianceExport(PROTOCOL, "FAC-1", START, END);
-        assertThat(rows).singleElement().satisfies(row -> {
-            assertThat(row).containsEntry("patientId", "P-1").containsEntry("totalSteps", 2L)
-                    .containsEntry("completedSteps", 1L);
-        });
+        assertThat(rows).hasSize(2);
+        assertThat(rows.get(0)).containsEntry("patientId", "P-1").containsEntry("totalSteps", 2L)
+                .containsEntry("completedSteps", 1L);
+    }
+
+    @Test
+    void stepsAreReadInOneQueryWithTheSameFiltersNotByIdList() {
+        service.exportComplianceJson(PROTOCOL, "FAC-1", START, END);
+        service.writeComplianceCsv(PROTOCOL, "FAC-1", START, END, new ByteArrayOutputStream());
+
+        // Once per export: one query, however many enrolments there are.
+        verify(stepInstanceRepository, times(2)).findForComplianceExport(PROTOCOL, "FAC-1", START, END);
+        verify(stepInstanceRepository, never()).findByProtocolInstanceIdIn(any());
+    }
+
+    @Test
+    void anEnrolmentWithNoStepsIsListedWithZeroCounts() {
+        List<Map<String, Object>> rows = service.exportComplianceJson(PROTOCOL, "FAC-1", START, END);
+
+        assertThat(rows.get(1)).containsEntry("patientId", "P-2").containsEntry("totalSteps", 0L)
+                .containsEntry("completedSteps", 0L).containsEntry("complianceRate", 0.0);
+    }
+
+    @Test
+    void stepsOfAnEnrolmentNotListedAreLeftOut() {
+        UUID notListed = UUID.randomUUID();
+        when(stepInstanceRepository.findForComplianceExport(PROTOCOL, "FAC-1", START, END)).thenReturn(List.of(
+                StepInstance.builder().id(UUID.randomUUID()).protocolInstanceId(enrolment).build(),
+                StepInstance.builder().id(UUID.randomUUID()).protocolInstanceId(notListed).build()));
+
+        List<Map<String, Object>> rows = service.exportComplianceJson(PROTOCOL, "FAC-1", START, END);
+
+        assertThat(rows).extracting(row -> row.get("totalSteps")).containsExactly(1L, 0L);
     }
 
     @Test
@@ -57,7 +90,8 @@ class ExportServiceTest {
         service.writeComplianceCsv(PROTOCOL, "FAC-1", START, END, out);
 
         verify(protocolInstanceRepository).findForComplianceExport(PROTOCOL, "FAC-1", START, END);
-        assertThat(out.toString(StandardCharsets.UTF_8).lines().toList()).hasSize(2)
-                .last().asString().startsWith("P-1,http://x|1,");
+        List<String> lines = out.toString(StandardCharsets.UTF_8).lines().toList();
+        assertThat(lines).hasSize(3);
+        assertThat(lines.get(1)).startsWith("P-1,http://x|1,");
     }
 }

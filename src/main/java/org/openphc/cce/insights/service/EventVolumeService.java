@@ -27,18 +27,14 @@ public class EventVolumeService {
             key = "'vol-summary-' + #facilityId + '-' + #source + '-' + #startDate + '-' + #endDate")
     public EventVolumeSummaryDto getSummary(String facilityId, String source,
                                             OffsetDateTime startDate, OffsetDateTime endDate) {
-        List<Object[]> byFacility = matcherEventLogRepository.countByFacility(facilityId, source, startDate, endDate);
+        List<Object[]> byFacility = matcherEventLogRepository.countByFacility(facilityId, source, null, startDate, endDate);
         // Source counts from inbound_event — captures ALL received events, not just compliance-matched
         List<Object[]> bySource = inboundEventRepository.countBySource(facilityId, startDate, endDate).stream()
                 .filter(r -> source == null || source.isBlank() || source.equals(r[0]))
                 .toList();
-        List<Object[]> byProcessingStatus = matcherEventLogRepository.countByProcessingStatus(
+        List<Object[]> byProcessingStatus = matcherEventLogRepository.countResourceEventsByProcessingStatus(
                 facilityId, source, startDate, endDate);
-
-        // The total is the sum of the processing-status breakdown it is shown with, so the two always
-        // describe the same events (previously it came from another query that left out duplicates and
-        // matcher rows without an inbound row, and the parts exceeded the whole).
-        long totalEvents = byProcessingStatus.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
+        long totalEvents = countedEvents(byProcessingStatus);
 
         List<EventVolumeSummaryDto.FacilityCount> facilityTop = new ArrayList<>();
         Map<String, Long> facilityTotals = new LinkedHashMap<>();
@@ -73,6 +69,19 @@ public class EventVolumeService {
                 .build();
     }
 
+    /**
+     * The summary's total: the events of its processing-status breakdown that are not DUPLICATE. The
+     * breakdown counts only events with a FHIR resource type, so the total equals matched + zeroMatch
+     * and the sum of /by-resource-type for the same filters. Duplicates stay visible in the breakdown.
+     */
+    private static long countedEvents(List<Object[]> byProcessingStatus) {
+        return byProcessingStatus.stream()
+                .filter(r -> !"DUPLICATE".equalsIgnoreCase((String) r[0]))
+                .mapToLong(r -> ((Number) r[1]).longValue())
+                .sum();
+    }
+
+    /** Count and percentage per processing status. The percentages are shares of all three statuses. */
     private Map<String, EventVolumeSummaryDto.StatusCount> buildProcessingStatusBreakdown(List<Object[]> rows) {
         long total = rows.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
         EventVolumeSummaryDto.StatusCount zero = EventVolumeSummaryDto.StatusCount.builder()
@@ -126,9 +135,10 @@ public class EventVolumeService {
         return total > 0 ? Math.round(count * 1000.0 / total) / 10.0 : 0.0;
     }
 
-    @Cacheable(value = "metrics", key = "'vol-facility-' + #startDate + '-' + #endDate")
-    public List<FacilityEventCountDto> getByFacility(OffsetDateTime startDate, OffsetDateTime endDate) {
-        List<Object[]> rows = matcherEventLogRepository.countByFacility(startDate, endDate);
+    @Cacheable(value = "metrics", key = "'vol-facility-' + #resourceType + '-' + #startDate + '-' + #endDate")
+    public List<FacilityEventCountDto> getByFacility(String resourceType,
+                                                     OffsetDateTime startDate, OffsetDateTime endDate) {
+        List<Object[]> rows = matcherEventLogRepository.countByFacility(null, null, resourceType, startDate, endDate);
         // rows: [facility_id, resource_type, count] — aggregate by facility
         Map<String, List<Object[]>> grouped = new LinkedHashMap<>();
         for (Object[] row : rows) {
@@ -150,13 +160,14 @@ public class EventVolumeService {
         }).collect(Collectors.toList());
     }
 
-    @Cacheable(value = "metrics", key = "'vol-practitioner-' + #startDate + '-' + #endDate")
-    public List<PractitionerEventCountDto> getByPractitioner(OffsetDateTime startDate, OffsetDateTime endDate) {
+    @Cacheable(value = "metrics", key = "'vol-practitioner-' + #facilityId + '-' + #startDate + '-' + #endDate")
+    public List<PractitionerEventCountDto> getByPractitioner(String facilityId,
+                                                             OffsetDateTime startDate, OffsetDateTime endDate) {
         // countByPractitioner() relied on the unpopulated inbound_event_logs.practitioner_ref
         // materialized column (see PractitionerExtractor) - parse each candidate event's resource
         // body directly instead, same as PractitionerRankingService.
         List<Object[]> rows = new ArrayList<>(); // [practitioner_ref, practitioner_display, resource_type, count=1]
-        for (Object[] candidate : matcherEventLogRepository.findPractitionerCandidateEvents(startDate, endDate, null)) {
+        for (Object[] candidate : matcherEventLogRepository.findPractitionerCandidateEvents(startDate, endDate, facilityId)) {
             String dataJson = (String) candidate[2];
             if (dataJson == null || dataJson.isEmpty()) continue;
             try {
@@ -196,10 +207,10 @@ public class EventVolumeService {
         }).collect(Collectors.toList());
     }
 
-    @Cacheable(value = "metrics", key = "'vol-source-' + #startDate + '-' + #endDate")
-    public List<SourceSystemCountDto> getBySource(OffsetDateTime startDate, OffsetDateTime endDate) {
+    @Cacheable(value = "metrics", key = "'vol-source-' + #facilityId + '-' + #startDate + '-' + #endDate")
+    public List<SourceSystemCountDto> getBySource(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
         // Source counts from inbound_event — shows ALL events received per source with status breakdown
-        List<Object[]> rows = inboundEventRepository.countEventsBySourceAndStatus(null, startDate, endDate);
+        List<Object[]> rows = inboundEventRepository.countEventsBySourceAndStatus(facilityId, startDate, endDate);
         // rows: [source, status, count]
         Map<String, Map<String, Long>> grouped = new LinkedHashMap<>();
         for (Object[] row : rows) {
