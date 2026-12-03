@@ -2,6 +2,7 @@ package org.openphc.cce.insights.web.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.EventVolumeService;
+import org.openphc.cce.insights.web.CursorPage;
 import org.openphc.cce.insights.web.dto.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -35,7 +36,7 @@ public class EventVolumeController {
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
         EventVolumeTrendDto trends = eventVolumeService.getTrends(
-                interval, startDate, endDate, facilityId, source);
+                interval, startDate, endDate, facilityId, source, resourceType);
         return ResponseEntity.ok(ApiResponse.ok(trends));
     }
 
@@ -68,8 +69,11 @@ public class EventVolumeController {
             @RequestParam(required = false) OffsetDateTime endDate,
             @RequestParam(defaultValue = "50") int limit,
             @RequestParam(required = false) String cursor) {
-        List<PractitionerEventCountDto> counts = eventVolumeService.getByPractitioner(facilityId, startDate, endDate);
-        return ResponseEntity.ok(ApiResponse.ok(counts));
+        List<PractitionerEventCountDto> counts =
+                eventVolumeService.getByPractitioner(facilityId, resourceType, startDate, endDate);
+        CursorPage<PractitionerEventCountDto> page =
+                CursorPage.of(counts, PractitionerEventCountDto::getPractitionerRef, limit, cursor);
+        return ResponseEntity.ok(ApiResponse.page(page.items(), page.pagination()));
     }
 
     @GetMapping("/by-source")

@@ -25,8 +25,14 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
      * rather than relying on the (currently unpopulated) {@code inbound_event_logs.practitioner_ref}
      * materialized column - see its Javadoc for why.
      */
+    default List<Object[]> findPractitionerCandidateEvents(OffsetDateTime startDate, OffsetDateTime endDate,
+                                                            String facilityId) {
+        return findPractitionerCandidateEvents(startDate, endDate, facilityId, null);
+    }
+
+    /** Same, narrowed to one FHIR resource type (null: every type that can carry a practitioner). */
     List<Object[]> findPractitionerCandidateEvents(OffsetDateTime startDate, OffsetDateTime endDate,
-                                                    String facilityId);
+                                                    String facilityId, String resourceType);
 
     List<Object[]> countByResourceType(String facilityId, String source,
                                        OffsetDateTime startDate, OffsetDateTime endDate);

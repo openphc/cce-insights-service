@@ -1,6 +1,7 @@
 package org.openphc.cce.insights.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.domain.repository.InboundEventRepository;
 import org.openphc.cce.insights.domain.repository.MatcherEventLogRepository;
 import org.openphc.cce.insights.web.dto.EventVolumeSummaryDto;
+import org.openphc.cce.insights.web.dto.FacilityEventCountDto;
+import org.openphc.cce.insights.web.dto.PractitionerEventCountDto;
 import org.openphc.cce.insights.web.dto.ResourceTypeCountDto;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -86,11 +89,70 @@ class EventVolumeServiceTest {
 
     @Test
     void byPractitioner_passesTheFacilityFilter() {
-        when(matcherEventLogRepository.findPractitionerCandidateEvents(any(), any(), any())).thenReturn(List.of());
+        when(matcherEventLogRepository.findPractitionerCandidateEvents(any(), any(), any(), any())).thenReturn(List.of());
 
-        service.getByPractitioner("FAC-1", null, null);
+        service.getByPractitioner("FAC-1", null, null, null);
 
-        verify(matcherEventLogRepository).findPractitionerCandidateEvents(null, null, "FAC-1");
+        verify(matcherEventLogRepository).findPractitionerCandidateEvents(null, null, "FAC-1", null);
+    }
+
+    @Test
+    void byPractitioner_passesTheResourceTypeFilter() {
+        when(matcherEventLogRepository.findPractitionerCandidateEvents(any(), any(), any(), any())).thenReturn(List.of());
+
+        service.getByPractitioner(null, "Encounter", null, null);
+
+        verify(matcherEventLogRepository).findPractitionerCandidateEvents(null, null, null, "Encounter");
+    }
+
+    @Test
+    void byPractitioner_isSortedByPractitionerReference() {
+        when(matcherEventLogRepository.findPractitionerCandidateEvents(any(), any(), any(), any())).thenReturn(List.of(
+                candidate("Practitioner/b"), candidate("Practitioner/a"), candidate("Practitioner/b")));
+
+        assertThat(service.getByPractitioner(null, null, null, null))
+                .extracting(PractitionerEventCountDto::getPractitionerRef, PractitionerEventCountDto::getTotalEvents)
+                .containsExactly(tuple("Practitioner/a", 1L), tuple("Practitioner/b", 2L));
+    }
+
+    @Test
+    void byFacility_isSortedByFacilityId() {
+        when(matcherEventLogRepository.countByFacility(any(), any(), any(), any(), any())).thenReturn(List.of(
+                new Object[]{"FAC-2", "Encounter", 9L}, new Object[]{"FAC-1", "Encounter", 1L}));
+
+        assertThat(service.getByFacility(null, null, null))
+                .extracting(FacilityEventCountDto::getFacilityId).containsExactly("FAC-1", "FAC-2");
+    }
+
+    @Test
+    void trends_passTheResourceTypeFilter() {
+        service.getTrends("weekly", null, null, "FAC-1", null, "Encounter");
+        service.getTrends("weekly", null, null, null, "spice", "Encounter");
+
+        verify(matcherEventLogRepository).findEventTrends(any(), eq("FAC-1"), isNull(), eq("Encounter"), isNull(), isNull());
+        verify(inboundEventRepository).findEventTrends(any(), isNull(), eq("spice"), eq("Encounter"), isNull(), isNull());
+    }
+
+    @Test
+    void summary_byResourceTypeAddsUpToTheTotal() {
+        when(matcherEventLogRepository.countResourceEventsByProcessingStatus(eq("FAC-1"), eq("spice"), any(), any()))
+                .thenReturn(List.of(new Object[]{"MATCHED", 6L}, new Object[]{"ZERO_MATCH", 3L}, new Object[]{"DUPLICATE", 4L}));
+        when(matcherEventLogRepository.countByResourceType(eq("FAC-1"), eq("spice"), any(), any()))
+                .thenReturn(List.of(new Object[]{"Encounter", 6L}, new Object[]{"Observation", 3L}));
+
+        EventVolumeSummaryDto summary = service.getSummary("FAC-1", "spice", null, null);
+
+        assertThat(summary.getByResourceType())
+                .extracting(ResourceTypeCountDto::getResourceType, ResourceTypeCountDto::getCount, ResourceTypeCountDto::getPercentage)
+                .containsExactly(tuple("Encounter", 6L, 66.7), tuple("Observation", 3L, 33.3));
+        assertThat(summary.getByResourceType().stream().mapToLong(ResourceTypeCountDto::getCount).sum())
+                .isEqualTo(summary.getTotalEvents());
+    }
+
+    /** A matcher candidate row whose body names {@code practitionerRef} as the Encounter's participant. */
+    private static Object[] candidate(String practitionerRef) {
+        return new Object[]{"P-1", "FAC-1", "{\"resourceType\":\"Encounter\",\"participant\":[{\"individual\":"
+                + "{\"reference\":\"" + practitionerRef + "\"}}]}"};
     }
 
     @Test
@@ -108,7 +170,7 @@ class EventVolumeServiceTest {
                 new Object[]{null, "Encounter", 3L},
                 new Object[]{java.time.OffsetDateTime.parse("2026-11-02T00:00:00Z"), "Encounter", 5L}));
 
-        var trends = service.getTrends("weekly", null, null, null, null).getTrends();
+        var trends = service.getTrends("weekly", null, null, null, null, null).getTrends();
 
         assertThat(trends).singleElement().satisfies(point -> {
             assertThat(point.getPeriod()).isEqualTo("2026-11-02");
