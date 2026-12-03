@@ -238,6 +238,9 @@ public class EventVolumeService {
         // rows: [period, resource_type, count] — aggregate by period
         Map<String, Map<String, Long>> periodMap = new LinkedHashMap<>();
         for (Object[] row : rows) {
+            // An event without a clinical time (event_time is Nullable) has no period to plot; without
+            // a date filter it is not excluded by the query, and extractDate(null) threw (a 500).
+            if (row[0] == null) continue;
             String period = DateUtil.extractDate(row[0]);
             String resourceType = (String) row[1];
             long count = ((Number) row[2]).longValue();
