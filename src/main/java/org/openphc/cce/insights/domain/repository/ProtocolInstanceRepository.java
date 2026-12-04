@@ -71,7 +71,7 @@ public interface ProtocolInstanceRepository extends ReadOnlyRepository<ProtocolI
      * facility). Returns rows of [facility_id(String), tracked_patients(long),
      * non_compliant_patients(long), deviations(long)]. RI-36: {@code tracked} = patients whose
      * events are "considered by a protocol" in the range (ACCEPTED inbound events with
-     * {@code event_time} in range whose {@code cloudevents_id} matched a protocol —
+     * {@code event_time} in range whose (cloudevents_id, source) matched a protocol —
      * {@code matcher_event_logs.processing_status='MATCHED'}), NOT enrolled_at — so this drill-down
      * reconciles with the Dashboard "Service Compliance" card. {@code non_compliant} = those of the
      * cohort with a deviation whose clinical OCCURRENCE date (not detected_at) is in range;

@@ -212,7 +212,7 @@ dsl.select(DSL.field(STEP_INSTANCES.STATE.getName()))
 | `mv_daily_compliance_kpis` | ReplacingMergeTree | Daily compliance KPI snapshots per protocol (schema/07, APPEND-mode refresh) |
 | `mv_daily_adoption_kpis` | ReplacingMergeTree | Daily e-Buzima adoption per facility: actual vs expected patients (schema/07, `event_time` day) |
 | `mv_daily_deviation_kpis` | ReplacingMergeTree | Daily deviation header cards per protocol (schema/07, clinical occurrence date) |
-| `mv_daily_event_kpis` | ReplacingMergeTree | Daily event pipeline summary: totals, rates, pipeline loss (schema/07, `event_time` day) |
+| `mv_daily_event_kpis` | ReplacingMergeTree | Daily event pipeline summary: totals, processing outcome, pipeline loss (schema/07, `event_time` day × facility × source) |
 | `mv_daily_referral_kpis` | ReplacingMergeTree | Daily referral KPIs (`event_time` day × facility; `referral_count` = received by HIE, `matched_count` = compliant) — backs the Referrals dashboard KPI (schema/07) |
 | `mv_event_volume_hourly` | AggregatingMV | Hourly ACCEPTED event volume keyed by `event_time` — backs the active-facility tiles and Events page cards |
 

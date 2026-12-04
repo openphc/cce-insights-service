@@ -351,8 +351,7 @@ public class ProtocolInstanceRepositoryImpl
                 "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + " IN ("
                 + " SELECT iel.subject FROM inbound_event_logs iel" + finalClause()
                 + " WHERE iel.status = 'ACCEPTED' AND iel.subject != ''"
-                + " AND iel.cloudevents_id IN (SELECT cel.cloudevents_id FROM matcher_event_logs cel"
-                + finalClause() + " WHERE cel.processing_status = 'MATCHED')"
+                + " AND " + MatcherEventLogRepositoryImpl.matchedByMatcher(finalClause())
                 + (startDate != null ? " AND iel.event_time >= parseDateTime64BestEffort('" + startDate + "')" : "")
                 + (endDate   != null ? " AND iel.event_time <= parseDateTime64BestEffort('" + endDate   + "')" : "")
                 + ")";
@@ -459,8 +458,7 @@ public class ProtocolInstanceRepositoryImpl
                           "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + " IN ("
                           + " SELECT iel.subject FROM inbound_event_logs iel" + finalClause()
                           + " WHERE iel.status = 'ACCEPTED' AND iel.subject != ''"
-                          + " AND iel.cloudevents_id IN (SELECT cel.cloudevents_id FROM matcher_event_logs cel"
-                          + finalClause() + " WHERE cel.processing_status = 'MATCHED')"
+                          + " AND " + MatcherEventLogRepositoryImpl.matchedByMatcher(finalClause())
                           + " AND iel.event_time >= parseDateTime64BestEffort(?)"
                           + " AND iel.event_time <= parseDateTime64BestEffort(?))",
                           dtStart(startDate), dtEnd(endDate)))

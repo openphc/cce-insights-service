@@ -95,7 +95,7 @@ public class InboundEventRepositoryImpl
 
     // ── RI-36 tracked cohort ──────────────────────────────────────────────────────
     // Distinct patients whose events are "considered by a protocol" in the range: an ACCEPTED inbound
-    // event whose event_time is in [start,end] AND whose cloudevents_id matched a protocol
+    // event whose event_time is in [start,end] AND whose (cloudevents_id, source) matched a protocol
     // (matcher_event_logs.processing_status = 'MATCHED' — whether it created a new protocol_instance
     // or advanced an existing journey's step). Scoped by event_time (NOT enrolled_at) + facility.
     // Excludes events not considered by any protocol (Consent onboarding, zero-match). Optional
@@ -127,9 +127,7 @@ public class InboundEventRepositoryImpl
         return DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED")
                 .and(DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()).ne(""))
                 .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
-                .and(DSL.condition("iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()
-                        + " IN (SELECT cel.cloudevents_id FROM matcher_event_logs cel" + finalClause()
-                        + " WHERE cel.processing_status = 'MATCHED')"))
+                .and(DSL.condition(MatcherEventLogRepositoryImpl.matchedByMatcher(finalClause())))
                 .and(DSL.condition("? != '1' OR iel." + INBOUND_EVENT_LOGS.EVENT_TIME.getName()
                         + " >= parseDateTime64BestEffort(?)", startDate == null ? "0" : "1", dtStart(startDate)))
                 .and(DSL.condition("? != '1' OR iel." + INBOUND_EVENT_LOGS.EVENT_TIME.getName()
@@ -598,10 +596,16 @@ public class InboundEventRepositoryImpl
     }
 
     @Override
-    public Object[] eventProcessingKpis(String facilityId, String district, OffsetDateTime startDate, OffsetDateTime endDate) {
-        // Events page cards from mv_daily_event_kpis (event_time day × facility). total/matched/
+    public Object[] eventProcessingKpis(String facilityId, String source, String district,
+                                        OffsetDateTime startDate, OffsetDateTime endDate) {
+        // Events page cards from mv_daily_event_kpis (event_time day × facility × source). total/matched/
         // zeromatch/duplicate/pipeline_loss all over the SAME inbound event set → rates reconcile.
+        // Rows are per source, so with no source filter the sums cover every source.
         String fid = str(facilityId);
+        String src = str(source);
+        // The source column is only named when filtering on it, so an unfiltered read still works
+        // against a mv_daily_event_kpis created before cce-data-pipeline added it.
+        org.jooq.Condition sourceScope = src.isEmpty() ? DSL.noCondition() : DSL.condition("source = ?", src);
         var iel = DSL.table(DSL.sql("mv_daily_event_kpis" + finalClause()));
         var r = dsl.select(
                     DSL.field("sum(total_events)", Long.class),
@@ -611,6 +615,7 @@ public class InboundEventRepositoryImpl
                     DSL.field("sum(pipeline_loss_count)", Long.class))
                   .from(iel)
                   .where(DSL.condition("? = '' OR facility_id = ?", fid, fid))
+                  .and(sourceScope)
                   .and(districtScope("facility_id", district))
                   .and(DSL.condition("? != '1' OR snapshot_date >= toDate(parseDateTime64BestEffort(?))",
                           startDate == null ? "0" : "1", dtStart(startDate)))
@@ -763,13 +768,15 @@ public class InboundEventRepositoryImpl
         // Referral-step completions keyed by the completing event (branch B). Carries the step's
         // clinical completion date, which is the per-patient date the patient-detail timeline shows —
         // NOT the referral ServiceRequest's event_time (that comes from occurrenceDateTime, a uniform
-        // scheduled date). Same referral-step match the pipeline's mv_daily_referral_kpis uses (schema/07).
+        // scheduled date). Same referral-step match the pipeline's mv_daily_referral_kpis uses (schema/07),
+        // keyed like it on the event's (cloudevents_id, source): on the id alone, another source's event
+        // that reused the id counted as this patient's referral.
         String refSteps =
-                "(SELECT cel.cloudevents_id AS cid, max(si.completed_at) AS completed_at"
+                "(SELECT cel.cloudevents_id AS cid, cel.source AS csource, max(si.completed_at) AS completed_at"
                 + " FROM matcher_event_logs cel" + finalClause()
                 + " JOIN step_instances si" + finalClause() + " ON si.matched_event_id = cel.id"
                 + " WHERE match(si.action_id, '^(.+-referral|referral)$')"
-                + " GROUP BY cel.cloudevents_id) rs";
+                + " GROUP BY cel.cloudevents_id, cel.source) rs";
         // (A) prod TRANSFER_ENCOUNTER Encounter (ingestion-based, no matched step — dated by event_time).
         String transferEncounter =
                 "(iel.resource_type = 'Encounter' AND arrayExists("
@@ -791,7 +798,7 @@ public class InboundEventRepositoryImpl
                     DSL.field("countIf(rs.cid != '')", Long.class))
                   .from(DSL.table(DSL.sql("inbound_event_logs iel" + finalClause())))
                   .leftJoin(DSL.table(DSL.sql(refSteps)))
-                        .on(DSL.condition("rs.cid = iel.cloudevents_id"))
+                        .on(DSL.condition("rs.cid = iel.cloudevents_id AND rs.csource = iel.source"))
                   .where(DSL.condition("iel.status = 'ACCEPTED'"))
                   .and(DSL.condition("iel.subject != ''"))
                   .and(DSL.condition("(" + transferEncounter + " OR rs.cid != '')"))

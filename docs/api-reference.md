@@ -847,9 +847,12 @@ High-level event volume summary with breakdowns by resource type, facility, and 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
-| `source` | String | — | Filter by source system (e.g., `rhie-mediator`) |
+| `source` | String | — | Filter by source system (e.g., `rhie-mediator`). Applies to every field except `bySource`, which always lists all sources |
 | `startDate` | ISO 8601 | 30 days ago | Start of date range |
 | `endDate` | ISO 8601 | now | End of date range |
+
+`totalEvents`, `processingStatusBreakdown` and `pipelineLossCount` come from `mv_daily_event_kpis`. An
+event's processing outcome is its own `matcher_event_logs` row, paired on (`cloudevents_id`, `source`).
 
 **Response: `200 OK`**
 

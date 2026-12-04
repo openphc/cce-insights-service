@@ -37,6 +37,21 @@ and values. Only the order of the fields in the JSON changes (see Jackson 3 belo
 - Renamed starters: `spring-boot-starter-web` is now `spring-boot-starter-webmvc`. The
   `@WebMvcTest` tests use the new `spring-boot-starter-webmvc-test`.
 
+### Events page source filter; events paired on id and source
+
+Needs the cce-data-pipeline change that adds `source` to `mv_daily_event_kpis` (re-apply
+schema/07). Deploy the pipeline first.
+
+- `/events/summary` with `source`: `totalEvents`, `processingStatusBreakdown` and
+  `pipelineLossCount` now count that source only. They counted every source before; only the
+  breakdowns did. Without `source` the numbers are as before (the query does not read the new
+  column, so it also runs on the old schema; with `source` it needs the new one).
+- Sources reuse CloudEvents ids. The "matched by a protocol" cohort (Dashboard tracked patients,
+  Compliance page and drill-downs, Deviations cohort, step analytics) and the per-patient
+  referral list now pair an inbound event with its matcher row on (`cloudevents_id`, `source`),
+  like the pipeline's views. On the id alone, another source's matched event with the same id
+  put a patient in the cohort, or counted as their referral.
+
 ### Step groups (CCE-135)
 
 Reads step groups, which Matcher V8 adds. A step group is a set of steps that belong together, such
