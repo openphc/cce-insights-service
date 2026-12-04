@@ -29,7 +29,7 @@ public class EventVolumeService {
         // rates reconcile with Total and every card is clinical (event_time) + consistent.
         List<Object[]> byFacility = inboundEventRepository.eventVolumeByFacilityAndType(facilityId, source, null, district, startDate, endDate);
         List<Object[]> bySource = inboundEventRepository.eventVolumeBySource(facilityId, district, startDate, endDate);
-        Object[] proc = inboundEventRepository.eventProcessingKpis(facilityId, district, startDate, endDate);
+        Object[] proc = inboundEventRepository.eventProcessingKpis(facilityId, source, district, startDate, endDate);
         long totalEvents  = ((Number) proc[0]).longValue();
         long pipelineLoss = ((Number) proc[4]).longValue();
         // Same query and filters as /by-resource-type (mv_event_volume_hourly).
@@ -78,7 +78,7 @@ public class EventVolumeService {
     public EventKpiDto getEventKpis() {
         // All-time event_time processing totals from mv_daily_event_kpis. The UI now reads the
         // date-filtered pipeline loss from getSummary(); this endpoint remains for the cumulative view.
-        Object[] p = inboundEventRepository.eventProcessingKpis(null, null, null, null);
+        Object[] p = inboundEventRepository.eventProcessingKpis(null, null, null, null, null);
         long total = ((Number) p[0]).longValue(), matched = ((Number) p[1]).longValue();
         long zero = ((Number) p[2]).longValue(), dup = ((Number) p[3]).longValue(), loss = ((Number) p[4]).longValue();
         return EventKpiDto.builder()

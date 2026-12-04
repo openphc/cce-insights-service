@@ -546,8 +546,7 @@ public class StepInstanceRepositoryImpl
         StringBuilder sql = new StringBuilder(
                 pid + " IN (SELECT iel.subject FROM inbound_event_logs iel" + finalClause()
                 + " WHERE iel.status = 'ACCEPTED' AND iel.subject != ''"
-                + " AND iel.cloudevents_id IN (SELECT cel.cloudevents_id FROM matcher_event_logs cel"
-                + finalClause() + " WHERE cel.processing_status = 'MATCHED')");
+                + " AND " + MatcherEventLogRepositoryImpl.matchedByMatcher(finalClause()));
         java.util.List<Object> binds = new java.util.ArrayList<>();
         if (district != null && !district.isBlank()) {
             sql.append(" AND iel.facility_id IN (SELECT facility_id FROM facility" + finalClause()

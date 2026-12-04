@@ -796,8 +796,7 @@ public class DeviationRepositoryImpl
                 + " AND (? = '' OR iel.facility_id = ?)"
                 + " AND (? = '' OR iel.facility_id IN (SELECT facility_id FROM facility" + finalClause()
                 + " WHERE _is_deleted = 0 AND lower(district_name) = lower(?)))"
-                + " AND iel.cloudevents_id IN (SELECT cel.cloudevents_id FROM matcher_event_logs cel"
-                + finalClause() + " WHERE cel.processing_status = 'MATCHED')"
+                + " AND " + MatcherEventLogRepositoryImpl.matchedByMatcher(finalClause())
                 + " AND (? != '1' OR iel.event_time >= parseDateTime64BestEffort(?))"
                 + " AND (? != '1' OR iel.event_time <= parseDateTime64BestEffort(?)))";
 

@@ -8,6 +8,7 @@ import org.openphc.cce.insights.web.dto.EventKpiDto;
 import org.openphc.cce.insights.web.dto.EventVolumeSummaryDto;
 import org.openphc.cce.insights.web.dto.ResourceTypeCountDto;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -38,7 +39,7 @@ class EventVolumeServiceTest {
     @Test
     void getSummary_reconcilesEveryCardAgainstTotal() {
         // The real reconciliation case from the migration: 108 = 44 matched + 60 zero + 0 dup + 4 loss.
-        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any())).thenReturn(proc(108, 44, 60, 0, 4));
+        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any(), any())).thenReturn(proc(108, 44, 60, 0, 4));
         when(inboundRepo.eventVolumeByFacilityAndType(any(), any(), any(), any(), any(), any())).thenReturn(List.of());
         when(inboundRepo.eventVolumeBySource(any(), any(), any(), any())).thenReturn(List.of());
 
@@ -63,7 +64,7 @@ class EventVolumeServiceTest {
     @Test
     void getSummary_pipelineLossIsNeverNegativeAndZeroTotalDoesNotDivideByZero() {
         // A period with no clinical events must yield zeroed cards, not NaN/Infinity or an exception.
-        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any())).thenReturn(proc(0, 0, 0, 0, 0));
+        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any(), any())).thenReturn(proc(0, 0, 0, 0, 0));
         when(inboundRepo.eventVolumeByFacilityAndType(any(), any(), any(), any(), any(), any())).thenReturn(List.of());
         when(inboundRepo.eventVolumeBySource(any(), any(), any(), any())).thenReturn(List.of());
 
@@ -80,7 +81,7 @@ class EventVolumeServiceTest {
     void getSummary_aggregatesFacilitiesAndOrdersByVolumeDescending() {
         // Rows: [facility_id, resource_type, count]. F-A splits across two resource types (30+5),
         // so it must out-rank F-B (20) after aggregation.
-        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any())).thenReturn(proc(55, 55, 0, 0, 0));
+        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any(), any())).thenReturn(proc(55, 55, 0, 0, 0));
         when(inboundRepo.eventVolumeByFacilityAndType(any(), any(), any(), any(), any(), any())).thenReturn(List.<Object[]>of(
                 new Object[]{"F-A", "Encounter", 30L},
                 new Object[]{"F-B", "Observation", 20L},
@@ -97,8 +98,28 @@ class EventVolumeServiceTest {
     }
 
     @Test
+    void getSummary_cardsFollowTheSourceFilter() {
+        // totalEvents, the processing breakdown and pipeline loss come from the processing MV, read
+        // with the same facility / source / district / dates as the volume breakdowns.
+        OffsetDateTime start = OffsetDateTime.parse("2026-11-01T00:00:00Z");
+        OffsetDateTime end = OffsetDateTime.parse("2026-11-30T23:59:59Z");
+        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any(), any())).thenReturn(proc(0, 0, 0, 0, 0));
+        when(inboundRepo.eventProcessingKpis("FAC-1", "spice", "Gasabo", start, end)).thenReturn(proc(10, 6, 2, 1, 1));
+        when(inboundRepo.eventVolumeByFacilityAndType(any(), any(), any(), any(), any(), any())).thenReturn(List.of());
+        when(inboundRepo.eventVolumeBySource(any(), any(), any(), any())).thenReturn(List.of());
+
+        EventVolumeSummaryDto dto = service.getSummary("FAC-1", "spice", "Gasabo", start, end);
+
+        assertThat(dto.getTotalEvents()).isEqualTo(10);
+        assertThat(dto.getProcessingStatusBreakdown().get("matched").getCount()).isEqualTo(6);
+        assertThat(dto.getProcessingStatusBreakdown().get("zeroMatch").getCount()).isEqualTo(2);
+        assertThat(dto.getProcessingStatusBreakdown().get("duplicate").getCount()).isEqualTo(1);
+        assertThat(dto.getPipelineLossCount()).isEqualTo(1);
+    }
+
+    @Test
     void getEventKpis_computesRatesAndPassesCountsThrough() {
-        when(inboundRepo.eventProcessingKpis(null, null, null, null)).thenReturn(proc(100, 80, 15, 5, 2));
+        when(inboundRepo.eventProcessingKpis(null, null, null, null, null)).thenReturn(proc(100, 80, 15, 5, 2));
 
         EventKpiDto dto = service.getEventKpis();
 
@@ -113,7 +134,7 @@ class EventVolumeServiceTest {
 
     @Test
     void getEventKpis_zeroTotalYieldsZeroRates() {
-        when(inboundRepo.eventProcessingKpis(null, null, null, null)).thenReturn(proc(0, 0, 0, 0, 0));
+        when(inboundRepo.eventProcessingKpis(null, null, null, null, null)).thenReturn(proc(0, 0, 0, 0, 0));
 
         EventKpiDto dto = service.getEventKpis();
 
@@ -151,7 +172,7 @@ class EventVolumeServiceTest {
 
     @Test
     void summary_byResourceTypeIsFilledFromTheSameQueryAsByResourceType() {
-        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any())).thenReturn(proc(3, 3, 0, 0, 0));
+        when(inboundRepo.eventProcessingKpis(any(), any(), any(), any(), any())).thenReturn(proc(3, 3, 0, 0, 0));
         when(inboundRepo.eventVolumeByFacilityAndType(any(), any(), any(), any(), any(), any())).thenReturn(List.of());
         when(inboundRepo.eventVolumeBySource(any(), any(), any(), any())).thenReturn(List.of());
         when(inboundRepo.eventVolumeByResourceType(eq("FAC-1"), eq("spice"), isNull(), any(), any())).thenReturn(List.of(

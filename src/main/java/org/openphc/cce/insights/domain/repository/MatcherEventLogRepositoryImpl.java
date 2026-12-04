@@ -44,6 +44,22 @@ public class MatcherEventLogRepositoryImpl
                 + " = cel." + MATCHER_EVENT_LOGS.SOURCE.getName());
     }
 
+    /**
+     * SQL predicate: the inbound event ({@code iel}) is one the matcher MATCHED to a protocol. The
+     * "considered by a protocol" cohort (RI-36) of the Dashboard card, the Compliance page and their
+     * drill-downs. Paired on (cloudevents_id, source) like {@link #sameEvent()}: on the id alone, an
+     * event joined the cohort when another source's event with the same id was matched.
+     *
+     * @param finalClause the caller's {@code finalClause()} (" FINAL" or "")
+     */
+    static String matchedByMatcher(String finalClause) {
+        return "(iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()
+                + ", iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + ") IN (SELECT cel."
+                + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName() + ", cel." + MATCHER_EVENT_LOGS.SOURCE.getName()
+                + " FROM " + MATCHER_EVENT_LOGS.getName() + " cel" + finalClause
+                + " WHERE cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName() + " = 'MATCHED')";
+    }
+
     // ══════════════════════════════════════════════════════════════════════════════
     // Result mappers
     // ══════════════════════════════════════════════════════════════════════════════

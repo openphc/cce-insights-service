@@ -303,15 +303,18 @@ Always filter with `FINAL` and `WHERE snapshot_date = today()` for the current d
 > the same rule — it queries the raw `deviations` table via `mv_patient_facility_latest`,
 > not this MV.
 
-**`mv_daily_event_kpis`** — one row per `snapshot_date` (global pipeline summary)
+**`mv_daily_event_kpis`** — one row per `(event_time day, facility_id, source)`
 
 | Column | Description |
 |--------|-------------|
-| `snapshot_date` | Calendar day |
-| `total_events` | Total events received (from `mv_event_volume_hourly`) |
-| `matched_count`, `zero_match_count`, `duplicate_count` | Processing status breakdown |
-| `matched_rate_pct`, `zero_match_rate_pct` | Processing quality rates |
-| `pipeline_loss_count` | `total_events − total_processed` |
+| `snapshot_date` | Clinical `event_time` day |
+| `facility_id` | FOSA facility ID |
+| `source` | CloudEvents source of the inbound event. Needs cce-data-pipeline with this column (schema/07 re-applied). |
+| `total_events` | ACCEPTED inbound events on this day |
+| `matched_count`, `zero_match_count`, `duplicate_count` | Of those, the matcher's outcome for the same event — paired on (`cloudevents_id`, `source`) |
+| `pipeline_loss_count` | Accepted events with no matcher row (`total = matched + zero_match + duplicate + loss`) |
+
+> Rates are computed at read time. A read without a source filter sums over `source`.
 
 **`mv_daily_referral_kpis`** — one row per `(event_time day, facility_id)`
 

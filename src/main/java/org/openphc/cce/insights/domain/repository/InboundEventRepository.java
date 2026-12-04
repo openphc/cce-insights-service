@@ -17,7 +17,7 @@ public interface InboundEventRepository extends ReadOnlyRepository<InboundEvent,
 
     /**
      * RI-36 tracked cohort — distinct patients whose events are "considered by a protocol" in the
-     * range: ACCEPTED inbound events with {@code event_time} in [start,end] whose {@code cloudevents_id}
+     * range: ACCEPTED inbound events with {@code event_time} in [start,end] whose (cloudevents_id, source)
      * matched a protocol (matcher_event_logs {@code processing_status='MATCHED'}), whether they
      * created a new enrollment or advanced an existing journey. Scoped by {@code event_time} (not
      * enrolled_at) and facility ({@code null}/'' = all). Optional dates (null = unbounded).
@@ -68,7 +68,15 @@ public interface InboundEventRepository extends ReadOnlyRepository<InboundEvent,
     /** (period, resource_type, count) from mv_event_volume_hourly; facility, source, resource type and district are optional. */
     List<Object[]> eventVolumeTrends(String interval, String facilityId, String source, String resourceType, String district,
                                      OffsetDateTime startDate, OffsetDateTime endDate);
-    Object[] eventProcessingKpis(String facilityId, String district, OffsetDateTime startDate, OffsetDateTime endDate);
+    /**
+     * Events page cards from mv_daily_event_kpis (event_time day × facility × source):
+     * {@code [total, matched, zeroMatch, duplicate, pipelineLoss]}. Facility, source, district and dates
+     * are optional (null = all). The source filter needs cce-data-pipeline's source column on
+     * mv_daily_event_kpis; without a source the query does not read that column, so it also runs on a
+     * schema that predates it.
+     */
+    Object[] eventProcessingKpis(String facilityId, String source, String district,
+                                 OffsetDateTime startDate, OffsetDateTime endDate);
 
     /**
      * Zero-match event breakdown (Events page drill-down table): ACCEPTED inbound events whose
