@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.domain.repository;
 
+import org.jooq.Condition;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.Table;
@@ -338,20 +339,29 @@ public class InboundEventRepositoryImpl
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, String.class), r.get(2, Long.class)});
     }
 
+    /**
+     * The inbound event ({@code iel}) has no matcher_event_logs row. Matched on (cloudevents_id, source),
+     * the pair that identifies an event: on the id alone, an event lost by one source counted as seen
+     * when another source had an event with the same id.
+     */
+    private Condition notSeenByMatcher() {
+        return DSL.condition("(iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()
+                + ", iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + ") NOT IN (SELECT "
+                + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName() + ", " + MATCHER_EVENT_LOGS.SOURCE.getName()
+                + " FROM " + MATCHER_EVENT_LOGS.getName() + finalClause() + ")");
+    }
+
     @Override
     public List<Object[]> findPipelineLossBySource(String facilityId, String district,
                                                      OffsetDateTime startDate, OffsetDateTime endDate) {
         String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
-        // Subquery: accepted events whose cloudevents_id is not in matcher_event_logs
-        var celSubquery = dsl.select(DSL.field(MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
-                             .from(DSL.table(DSL.sql(MATCHER_EVENT_LOGS.getName() + finalClause())));
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
                     DSL.field("count()", Long.class).as("lost_count"))
                   .from(iel)
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
-                  .and(DSL.field("iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()).notIn(celSubquery))
+                  .and(notSeenByMatcher())
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(districtScope("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), district))
                   .and(DSL.condition(
@@ -371,12 +381,10 @@ public class InboundEventRepositoryImpl
                                    OffsetDateTime startDate, OffsetDateTime endDate) {
         String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
-        var celSubquery = dsl.select(DSL.field(MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
-                             .from(DSL.table(DSL.sql(MATCHER_EVENT_LOGS.getName() + finalClause())));
         Long r = dsl.select(DSL.field("count()", Long.class))
                     .from(iel)
                     .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
-                    .and(DSL.field("iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName()).notIn(celSubquery))
+                    .and(notSeenByMatcher())
                     .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                     .and(districtScope("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), district))
                     .and(DSL.condition(
@@ -489,9 +497,9 @@ public class InboundEventRepositoryImpl
     }
 
     @Override
-    public List<Object[]> eventVolumeTrends(String interval, String facilityId, String source, String district,
-                                            OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId); String src = str(source);
+    public List<Object[]> eventVolumeTrends(String interval, String facilityId, String source, String resourceType,
+                                            String district, OffsetDateTime startDate, OffsetDateTime endDate) {
+        String fid = str(facilityId); String src = str(source); String rt = str(resourceType);
         String periodExpr = dateTruncExpr(interval, "hour");
         return dsl.select(DSL.field(DSL.sql(periodExpr)).as("period"), DSL.field("resource_type"),
                           DSL.field("sum(event_count)", Long.class).as("cnt"))
@@ -499,6 +507,7 @@ public class InboundEventRepositoryImpl
                   .where(DSL.condition("? = '' OR facility_id = ?", fid, fid))
                   .and(districtScope("facility_id", district))
                   .and(DSL.condition("? = '' OR source = ?", src, src))
+                  .and(DSL.condition("? = '' OR resource_type = ?", rt, rt))
                   .and(DSL.condition("toDate(hour) >= toDate(parseDateTime64BestEffort(?))", dtStart(startDate)))
                   .and(DSL.condition("toDate(hour) <= toDate(parseDateTime64BestEffort(?))", dtEnd(endDate)))
                   .groupBy(DSL.field(DSL.sql("period")), DSL.field("resource_type"))
@@ -544,9 +553,7 @@ public class InboundEventRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()).as("facility_id"),
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(cel)
-                  .join(iel).on(DSL.condition(
-                          "iel." + INBOUND_EVENT_LOGS.CLOUDEVENTS_ID.getName() +
-                          " = cel." + MATCHER_EVENT_LOGS.CLOUDEVENTS_ID.getName()))
+                  .join(iel).on(MatcherEventLogRepositoryImpl.sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).eq("ZERO_MATCH"))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(districtScope("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), district))

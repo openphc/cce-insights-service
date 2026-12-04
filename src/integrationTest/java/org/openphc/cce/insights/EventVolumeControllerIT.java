@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -41,7 +42,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                         .bySource(List.of())
                         .build());
 
-        when(eventVolumeService.getTrends(anyString(), any(), any(), any(), any(), any()))
+        when(eventVolumeService.getTrends(anyString(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(EventVolumeTrendDto.builder()
                         .interval("monthly")
                         .trends(List.of(EventVolumeTrendDto.TrendPoint.builder()
@@ -73,6 +74,13 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
     }
 
     @Test
+    void getTrends_passesTheResourceTypeFilter() throws Exception {
+        mockMvc.perform(get("/v1/insights/events/trends").param("interval", "monthly").param("resourceType", "Encounter"))
+                .andExpect(status().isOk());
+        verify(eventVolumeService).getTrends("monthly", null, null, null, null, "Encounter", null);
+    }
+
+    @Test
     void getByResourceType_returnsGroupedCounts() throws Exception {
         mockMvc.perform(get("/v1/insights/events/by-resource-type"))
                 .andExpect(status().isOk())
@@ -85,5 +93,12 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
         mockMvc.perform(get("/v1/insights/events/by-facility"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isArray());
+    }
+
+    @Test
+    void unknownPath_isNotFound() throws Exception {
+        mockMvc.perform(get("/v1/insights/no-such-endpoint"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
     }
 }

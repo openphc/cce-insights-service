@@ -65,7 +65,9 @@ public interface InboundEventRepository extends ReadOnlyRepository<InboundEvent,
     List<Object[]> eventVolumeByResourceType(String facilityId, String source, String district, OffsetDateTime startDate, OffsetDateTime endDate);
     List<Object[]> eventVolumeByFacilityAndType(String facilityId, String source, String resourceType, String district, OffsetDateTime startDate, OffsetDateTime endDate);
     List<Object[]> eventVolumeBySource(String facilityId, String district, OffsetDateTime startDate, OffsetDateTime endDate);
-    List<Object[]> eventVolumeTrends(String interval, String facilityId, String source, String district, OffsetDateTime startDate, OffsetDateTime endDate);
+    /** (period, resource_type, count) from mv_event_volume_hourly; facility, source, resource type and district are optional. */
+    List<Object[]> eventVolumeTrends(String interval, String facilityId, String source, String resourceType, String district,
+                                     OffsetDateTime startDate, OffsetDateTime endDate);
     Object[] eventProcessingKpis(String facilityId, String district, OffsetDateTime startDate, OffsetDateTime endDate);
 
     /**

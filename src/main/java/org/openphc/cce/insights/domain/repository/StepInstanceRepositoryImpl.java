@@ -290,6 +290,22 @@ public class StepInstanceRepositoryImpl
     }
 
     @Override
+    public List<StepInstance> findForComplianceExport(UUID protocolDefinitionId, String facilityId,
+                                                      OffsetDateTime startDate, OffsetDateTime endDate) {
+        // One query with a sub-select, not one per chunk of enrolment ids: step_instances is sorted
+        // by id, so each query on protocol_instance_id reads the whole table.
+        var si = finalAs(STEP_INSTANCES, "si");
+        var exportedEnrolments = dsl.select(DSL.field("pi." + PROTOCOL_INSTANCES.ID.getName()))
+                .from(finalAs(PROTOCOL_INSTANCES, "pi"))
+                .where(inComplianceExport(protocolDefinitionId, facilityId, startDate, endDate));
+        return dsl.select(DSL.asterisk())
+                  .from(si)
+                  .where(DSL.field("si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName()).in(exportedEnrolments))
+                  .fetch()
+                  .map(this::toStepInstance);
+    }
+
+    @Override
     public List<Object[]> findProtocolStepMetricsByFacility(String facilityId) {
         var si = finalAs(STEP_INSTANCES, "si");
         var pi = protocolInstancesWithCanonical("pi");

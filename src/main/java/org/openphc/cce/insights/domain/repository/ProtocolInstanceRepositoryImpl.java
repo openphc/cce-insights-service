@@ -125,6 +125,19 @@ public class ProtocolInstanceRepositoryImpl
     }
 
     @Override
+    public List<ProtocolInstance> findForComplianceExport(UUID protocolDefinitionId, String facilityId,
+                                                          OffsetDateTime startDate, OffsetDateTime endDate) {
+        var pi = protocolInstancesWithCanonical("pi");
+        return dsl.select(DSL.asterisk())
+                  .from(pi)
+                  .where(inComplianceExport(protocolDefinitionId, facilityId, startDate, endDate))
+                  .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()),
+                           DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
+                  .fetch()
+                  .map(this::toProtocolInstance);
+    }
+
+    @Override
     public List<ProtocolInstance> findEnrolledBetween(OffsetDateTime startDate, OffsetDateTime endDate) {
         var pi = protocolInstancesWithCanonical("pi");
         return dsl.select(DSL.asterisk())

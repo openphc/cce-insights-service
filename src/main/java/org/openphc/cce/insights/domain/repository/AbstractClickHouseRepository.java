@@ -83,11 +83,15 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
         List<String> idList = new ArrayList<>();
         StreamSupport.stream(ids.spliterator(), false).forEach(id -> idList.add(id.toString()));
         if (idList.isEmpty()) return List.of();
-        return dsl.select(DSL.asterisk())
-                  .from(baseTable())
-                  .where(DSL.field("id").in(idList))
-                  .fetch()
-                  .map(this::fromRecord);
+        List<T> result = new ArrayList<>();
+        for (List<String> chunk : chunkIds(idList)) {
+            result.addAll(dsl.select(DSL.asterisk())
+                    .from(baseTable())
+                    .where(DSL.field("id").in(chunk))
+                    .fetch()
+                    .map(this::fromRecord));
+        }
+        return result;
     }
 
     @Override
@@ -212,6 +216,47 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
     /** Convert null end date to far-future — parseDateTime64BestEffort-safe, effectively no upper bound. */
     protected static String dtEnd(OffsetDateTime v) {
         return v == null ? "2099-12-31 23:59:59" : v.toString();
+    }
+
+    /**
+     * Restricts a query aliasing protocol_instances as {@code pi} to the enrolments the compliance
+     * export lists. The filters match /protocols/compliance-summary in its default "enrollment" date
+     * mode:
+     * <ul>
+     *   <li>not soft-deleted ({@code _is_deleted = 0});</li>
+     *   <li>enrolled_at within [startDate, endDate], a null bound leaving that side open;</li>
+     *   <li>one protocol (null: every protocol);</li>
+     *   <li>the patients mv_patient_facility_latest puts at one facility (null or empty: every facility).</li>
+     * </ul>
+     * Every value is bound with {@code ?}.
+     */
+    protected org.jooq.Condition inComplianceExport(UUID protocolDefinitionId, String facilityId,
+                                                    OffsetDateTime startDate, OffsetDateTime endDate) {
+        String enrolledAt = "pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName();
+        org.jooq.Condition condition = DSL.condition("pi._is_deleted = 0");
+        if (startDate != null) {
+            condition = condition.and(DSL.condition(
+                    enrolledAt + " >= parseDateTime64BestEffort(?)", startDate.toString()));
+        }
+        if (endDate != null) {
+            condition = condition.and(DSL.condition(
+                    enrolledAt + " <= parseDateTime64BestEffort(?)", endDate.toString()));
+        }
+        if (protocolDefinitionId != null) {
+            condition = condition.and(DSL.condition(
+                    "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
+                    protocolDefinitionId.toString()));
+        }
+        if (facilityId != null && !facilityId.isEmpty()) {
+            // A patient's facility as the compliance summary attributes it (findPatientIdsAtFacility,
+            // aggregateStepMetricsByFacility: mv_patient_facility_latest on patient_id).
+            condition = condition.and(DSL.condition(
+                    "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()
+                            + " IN (SELECT patient_id FROM mv_patient_facility_latest" + finalClause()
+                            + " WHERE facility_id = ?)",
+                    facilityId));
+        }
+        return condition;
     }
 
     /** Convert null UUID to empty string (sentinel for "no filter"). */

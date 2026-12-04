@@ -32,6 +32,9 @@ public class EventVolumeService {
         Object[] proc = inboundEventRepository.eventProcessingKpis(facilityId, district, startDate, endDate);
         long totalEvents  = ((Number) proc[0]).longValue();
         long pipelineLoss = ((Number) proc[4]).longValue();
+        // Same query and filters as /by-resource-type (mv_event_volume_hourly).
+        List<ResourceTypeCountDto> byResourceType = resourceTypeCounts(
+                inboundEventRepository.eventVolumeByResourceType(facilityId, source, district, startDate, endDate));
 
         List<EventVolumeSummaryDto.FacilityCount> facilityTop = new ArrayList<>();
         Map<String, Long> facilityTotals = new LinkedHashMap<>();
@@ -64,6 +67,7 @@ public class EventVolumeService {
         return EventVolumeSummaryDto.builder()
                 .totalEvents(totalEvents)
                 .processingStatusBreakdown(statusBreakdown)
+                .byResourceType(byResourceType)
                 .byFacility(facilityTop)
                 .bySource(sourceCounts)
                 .pipelineLossCount(pipelineLoss)
@@ -125,12 +129,28 @@ public class EventVolumeService {
             key = "'vol-restype-' + (#facilityId ?: 'all') + '-' + (#source ?: 'all') + '-' + (#district ?: 'all') + '-' + #startDate + '-' + #endDate")
     public List<ResourceTypeCountDto> getByResourceType(String facilityId, String source, String district,
                                                         OffsetDateTime startDate, OffsetDateTime endDate) {
-        return inboundEventRepository.eventVolumeByResourceType(facilityId, source, district, startDate, endDate).stream()
-                .map(row -> ResourceTypeCountDto.builder()
-                        .resourceType((String) row[0])
-                        .count(((Number) row[1]).longValue())
-                        .build())
+        return resourceTypeCounts(
+                inboundEventRepository.eventVolumeByResourceType(facilityId, source, district, startDate, endDate));
+    }
+
+    /** Rows of [resource_type, count] as counts with their share of the rows' total. */
+    private static List<ResourceTypeCountDto> resourceTypeCounts(List<Object[]> rows) {
+        long total = rows.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
+        return rows.stream()
+                .map(row -> {
+                    long count = ((Number) row[1]).longValue();
+                    return ResourceTypeCountDto.builder()
+                            .resourceType((String) row[0])
+                            .count(count)
+                            .percentage(percentage(count, total))
+                            .build();
+                })
                 .collect(Collectors.toList());
+    }
+
+    /** count as a percentage of total, to one decimal place; 0 when there is nothing to divide. */
+    static double percentage(long count, long total) {
+        return total > 0 ? Math.round(count * 1000.0 / total) / 10.0 : 0.0;
     }
 
     @Cacheable(value = "metrics",
@@ -182,20 +202,22 @@ public class EventVolumeService {
                 .collect(Collectors.toList());
     }
 
-    @Cacheable(value = "metrics", key = "'vol-trends-' + #interval + '-' + #facilityId + '-' + #source + '-' + (#district ?: 'all') + '-' + #startDate + '-' + #endDate")
-    public EventVolumeTrendDto getTrends(String interval, OffsetDateTime startDate,
-                                          OffsetDateTime endDate, String facilityId, String source, String district) {
+    @Cacheable(value = "metrics", key = "'vol-trends-' + #interval + '-' + #facilityId + '-' + #source + '-'"
+            + " + (#resourceType ?: 'all') + '-' + (#district ?: 'all') + '-' + #startDate + '-' + #endDate")
+    public EventVolumeTrendDto getTrends(String interval, OffsetDateTime startDate, OffsetDateTime endDate,
+                                          String facilityId, String source, String resourceType, String district) {
         String dbInterval = DateUtil.mapInterval(interval);
         // Clinical event volume from the event_time event-volume MV (consistent with the cards).
-        List<Object[]> rows = inboundEventRepository.eventVolumeTrends(dbInterval, facilityId, source, district, startDate, endDate);
+        List<Object[]> rows = inboundEventRepository.eventVolumeTrends(
+                dbInterval, facilityId, source, resourceType, district, startDate, endDate);
 
         // rows: [period, resource_type, count] — aggregate by period
         Map<String, Map<String, Long>> periodMap = new LinkedHashMap<>();
         for (Object[] row : rows) {
             String period = DateUtil.extractDate(row[0]);
-            String resourceType = (String) row[1];
+            String rowResourceType = (String) row[1];
             long count = ((Number) row[2]).longValue();
-            periodMap.computeIfAbsent(period, k -> new LinkedHashMap<>()).put(resourceType, count);
+            periodMap.computeIfAbsent(period, k -> new LinkedHashMap<>()).put(rowResourceType, count);
         }
 
         List<EventVolumeTrendDto.TrendPoint> trends = periodMap.entrySet().stream().map(e -> {
