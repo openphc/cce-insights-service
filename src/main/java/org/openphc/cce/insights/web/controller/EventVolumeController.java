@@ -2,6 +2,7 @@ package org.openphc.cce.insights.web.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.EventVolumeService;
+import org.openphc.cce.insights.web.CursorPage;
 import org.openphc.cce.insights.web.dto.*;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,7 +23,7 @@ public class EventVolumeController {
             @RequestParam(required = false) String source,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
-        EventVolumeSummaryDto summary = eventVolumeService.getSummary(startDate, endDate);
+        EventVolumeSummaryDto summary = eventVolumeService.getSummary(facilityId, source, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(summary));
     }
 
@@ -35,7 +36,7 @@ public class EventVolumeController {
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
         EventVolumeTrendDto trends = eventVolumeService.getTrends(
-                interval, startDate, endDate, facilityId, source);
+                interval, startDate, endDate, facilityId, source, resourceType);
         return ResponseEntity.ok(ApiResponse.ok(trends));
     }
 
@@ -45,7 +46,7 @@ public class EventVolumeController {
             @RequestParam(required = false) String source,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
-        List<ResourceTypeCountDto> counts = eventVolumeService.getByResourceType(startDate, endDate);
+        List<ResourceTypeCountDto> counts = eventVolumeService.getByResourceType(facilityId, source, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(counts));
     }
 
@@ -54,10 +55,13 @@ public class EventVolumeController {
             @RequestParam(required = false) String resourceType,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
-            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String cursor) {
-        List<FacilityEventCountDto> counts = eventVolumeService.getByFacility(startDate, endDate);
-        return ResponseEntity.ok(ApiResponse.ok(counts));
+        List<FacilityEventCountDto> counts = eventVolumeService.getByFacility(resourceType, startDate, endDate);
+        // Paging only when asked: the dashboard reads this list whole, with no limit.
+        CursorPage<FacilityEventCountDto> page =
+                CursorPage.ofOptIn(counts, FacilityEventCountDto::getFacilityId, limit, cursor);
+        return ResponseEntity.ok(ApiResponse.page(page.items(), page.pagination()));
     }
 
     @GetMapping("/by-practitioner")
@@ -68,8 +72,11 @@ public class EventVolumeController {
             @RequestParam(required = false) OffsetDateTime endDate,
             @RequestParam(defaultValue = "50") int limit,
             @RequestParam(required = false) String cursor) {
-        List<PractitionerEventCountDto> counts = eventVolumeService.getByPractitioner(startDate, endDate);
-        return ResponseEntity.ok(ApiResponse.ok(counts));
+        List<PractitionerEventCountDto> counts =
+                eventVolumeService.getByPractitioner(facilityId, resourceType, startDate, endDate);
+        CursorPage<PractitionerEventCountDto> page =
+                CursorPage.of(counts, PractitionerEventCountDto::getPractitionerRef, limit, cursor);
+        return ResponseEntity.ok(ApiResponse.page(page.items(), page.pagination()));
     }
 
     @GetMapping("/by-source")
@@ -77,7 +84,7 @@ public class EventVolumeController {
             @RequestParam(required = false) String facilityId,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
-        List<SourceSystemCountDto> counts = eventVolumeService.getBySource(startDate, endDate);
+        List<SourceSystemCountDto> counts = eventVolumeService.getBySource(facilityId, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(counts));
     }
 

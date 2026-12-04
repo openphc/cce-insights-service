@@ -18,7 +18,7 @@ public class ProcessingQualityService {
 
     @Cacheable(value = "analytics", key = "'processing-quality-' + #startDate + '-' + #endDate")
     public ProcessingQualityDto getProcessingQuality(OffsetDateTime startDate, OffsetDateTime endDate) {
-        List<Object[]> statusRows = matcherEventLogRepository.countByProcessingStatus(null, startDate, endDate);
+        List<Object[]> statusRows = matcherEventLogRepository.countByProcessingStatus(null, null, startDate, endDate);
         List<Object[]> sourceRows = matcherEventLogRepository.findProcessingQualityBySource(null, null, startDate, endDate);
 
         long total = 0;
