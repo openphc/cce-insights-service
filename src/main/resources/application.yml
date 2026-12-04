@@ -13,6 +13,15 @@ spring:
     driver-class-name: com.clickhouse.jdbc.ClickHouseDriver
     hikari:
       maximum-pool-size: ${DB_POOL_SIZE:10}
+      data-source-properties:
+        # The ClickHouse client compresses responses itself (native LZ4, `compress=1`), so HTTP-level
+        # compression must stay off. Spring Boot 4 manages Apache HttpClient 5.6, which advertises every
+        # coding commons-compress (pulled in by clickhouse-jdbc) can decode — lz4-framed, lz4-block, ... —
+        # in Accept-Encoding. ClickHouse 25.x+ enables HTTP compression by default and picks a coding by
+        # substring, so it answers "Content-Encoding: lz4", a token HttpClient has no decoder for: every
+        # query fails with "Unsupported Content-Encoding: lz4". Sending our own Accept-Encoding stops
+        # HttpClient from adding its list. No server setting is changed, so a readonly user works too.
+        "[http_header_Accept-Encoding]": identity
 
 management:
   endpoints:

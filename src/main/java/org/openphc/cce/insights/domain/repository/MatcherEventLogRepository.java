@@ -25,13 +25,24 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
      * rather than relying on the (currently unpopulated) {@code inbound_event_logs.practitioner_ref}
      * materialized column - see its Javadoc for why.
      */
+    default List<Object[]> findPractitionerCandidateEvents(OffsetDateTime startDate, OffsetDateTime endDate,
+                                                            String facilityId) {
+        return findPractitionerCandidateEvents(startDate, endDate, facilityId, null);
+    }
+
+    /** Same, narrowed to one FHIR resource type (null: every type that can carry a practitioner). */
     List<Object[]> findPractitionerCandidateEvents(OffsetDateTime startDate, OffsetDateTime endDate,
-                                                    String facilityId);
+                                                    String facilityId, String resourceType);
 
     List<Object[]> countByResourceType(String facilityId, String source,
                                        OffsetDateTime startDate, OffsetDateTime endDate);
 
-    List<Object[]> countByFacility(OffsetDateTime startDate, OffsetDateTime endDate);
+    /**
+     * (facility_id, resource_type, count) of non-duplicate events. Each filter is optional (null:
+     * no filter): one facility, one source, one FHIR resource type.
+     */
+    List<Object[]> countByFacility(String facilityId, String source, String resourceType,
+                                   OffsetDateTime startDate, OffsetDateTime endDate);
 
     List<Object[]> countByPractitioner(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate);
 
@@ -40,7 +51,17 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
     List<Object[]> findEventTrends(String interval, String facilityId, String source,
                                    String resourceType, OffsetDateTime startDate, OffsetDateTime endDate);
 
-    List<Object[]> countByProcessingStatus(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate);
+    /** (processing_status, count) of the events the matcher logged, optionally of one facility and/or source. */
+    List<Object[]> countByProcessingStatus(String facilityId, String source,
+                                           OffsetDateTime startDate, OffsetDateTime endDate);
+
+    /**
+     * Same as {@link #countByProcessingStatus}, but only events with a FHIR resource type, the events
+     * {@link #countByResourceType} counts. The event summary uses it, so its total matches the
+     * resource-type breakdown.
+     */
+    List<Object[]> countResourceEventsByProcessingStatus(String facilityId, String source,
+                                                         OffsetDateTime startDate, OffsetDateTime endDate);
 
     List<Object[]> findProcessingQualityBySource(String source, String facilityId,
                                                   OffsetDateTime startDate, OffsetDateTime endDate);

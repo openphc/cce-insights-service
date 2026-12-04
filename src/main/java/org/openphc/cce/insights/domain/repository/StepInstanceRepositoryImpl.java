@@ -274,9 +274,31 @@ public class StepInstanceRepositoryImpl
         if (ids == null || ids.isEmpty()) return List.of();
         List<String> idStrings = ids.stream().map(UUID::toString).collect(java.util.stream.Collectors.toList());
         var si = finalAs(STEP_INSTANCES, "si");
+        // One query per chunk: the compliance export passes every enrolment, and a single IN list of
+        // thousands of UUIDs exceeds ClickHouse's max_query_size (the export answered 503).
+        List<StepInstance> result = new java.util.ArrayList<>();
+        for (List<String> chunk : chunkIds(idStrings)) {
+            result.addAll(dsl.select(DSL.asterisk())
+                    .from(si)
+                    .where(DSL.field("si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName()).in(chunk))
+                    .fetch()
+                    .map(this::toStepInstance));
+        }
+        return result;
+    }
+
+    @Override
+    public List<StepInstance> findForComplianceExport(UUID protocolDefinitionId, String facilityId,
+                                                      OffsetDateTime startDate, OffsetDateTime endDate) {
+        // One query with a sub-select, not one per chunk of enrolment ids: step_instances is sorted
+        // by id, so each query on protocol_instance_id reads the whole table.
+        var si = finalAs(STEP_INSTANCES, "si");
+        var exportedEnrolments = dsl.select(DSL.field("pi." + PROTOCOL_INSTANCES.ID.getName()))
+                .from(finalAs(PROTOCOL_INSTANCES, "pi"))
+                .where(inComplianceExport(protocolDefinitionId, facilityId, startDate, endDate));
         return dsl.select(DSL.asterisk())
                   .from(si)
-                  .where(DSL.field("si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName()).in(idStrings))
+                  .where(DSL.field("si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName()).in(exportedEnrolments))
                   .fetch()
                   .map(this::toStepInstance);
     }
@@ -551,19 +573,24 @@ public class StepInstanceRepositoryImpl
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
         var deviations = finalAs(DEVIATIONS, "d");
 
-        return dsl.select(
-                    DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).as("patient_id"),
-                    uniq("si.id").as("total_steps"),
-                    completedStepsAggregate("si")
-                )
-                .from(stepInstances)
-                .join(protocolInstances).on(DSL.condition(
-                        "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
-                .leftJoin(deviations).on(DSL.condition("d.step_instance_id = si.id"))
-                .where(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).in(patientIds))
-                .groupBy(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
-                .fetch()
-                .map(r -> toComplianceRow(r, "patient_id"));
+        // Grouped by the patient the list filters on, so every group lies within one chunk.
+        List<Object[]> result = new java.util.ArrayList<>();
+        for (List<String> chunk : chunkIds(patientIds)) {
+            result.addAll(dsl.select(
+                        DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).as("patient_id"),
+                        uniq("si.id").as("total_steps"),
+                        completedStepsAggregate("si")
+                    )
+                    .from(stepInstances)
+                    .join(protocolInstances).on(DSL.condition(
+                            "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
+                    .leftJoin(deviations).on(DSL.condition("d.step_instance_id = si.id"))
+                    .where(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).in(chunk))
+                    .groupBy(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
+                    .fetch()
+                    .map(r -> toComplianceRow(r, "patient_id")));
+        }
+        return result;
     }
 
     @Override

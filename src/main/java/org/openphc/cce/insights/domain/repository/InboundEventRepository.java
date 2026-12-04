@@ -56,7 +56,8 @@ public interface InboundEventRepository extends ReadOnlyRepository<InboundEvent,
                                                 String facilityId, OffsetDateTime startDate,
                                                 OffsetDateTime endDate, int limit);
 
-    List<Object[]> findEventTrends(String interval, String facilityId, String source,
+    /** (period, resource_type, count) of non-duplicate events; facility, source and resource type are optional. */
+    List<Object[]> findEventTrends(String interval, String facilityId, String source, String resourceType,
                                     OffsetDateTime startDate, OffsetDateTime endDate);
 
     List<Object[]> countBySource(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate);

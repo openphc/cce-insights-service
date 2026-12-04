@@ -22,6 +22,7 @@ import java.util.stream.StreamSupport;
 
 import static org.openphc.cce.insights.jooq.Tables.DEVIATIONS;
 import static org.openphc.cce.insights.jooq.Tables.INBOUND_EVENT_LOGS;
+import static org.openphc.cce.insights.jooq.Tables.MV_PATIENT_FACILITY_LATEST;
 import static org.openphc.cce.insights.jooq.Tables.PROTOCOL_DEFINITIONS;
 import static org.openphc.cce.insights.jooq.Tables.PROTOCOL_INSTANCES;
 import static org.openphc.cce.insights.jooq.Tables.STEP_INSTANCES;
@@ -95,11 +96,15 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
         List<String> idList = new ArrayList<>();
         StreamSupport.stream(ids.spliterator(), false).forEach(id -> idList.add(id.toString()));
         if (idList.isEmpty()) return List.of();
-        return dsl.select(DSL.asterisk())
-                  .from(baseTable())
-                  .where(DSL.field("id").in(idList))
-                  .fetch()
-                  .map(this::fromRecord);
+        List<T> result = new ArrayList<>();
+        for (List<String> chunk : chunkIds(idList)) {
+            result.addAll(dsl.select(DSL.asterisk())
+                    .from(baseTable())
+                    .where(DSL.field("id").in(chunk))
+                    .fetch()
+                    .map(this::fromRecord));
+        }
+        return result;
     }
 
     @Override
@@ -270,6 +275,35 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
         String enrolledAt = "pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName();
         return DSL.condition(enrolledAt + " >= parseDateTime64BestEffort(?)", dtStart(startDate))
                   .and(DSL.condition(enrolledAt + " <= parseDateTime64BestEffort(?)", dtEnd(endDate)));
+    }
+
+    /**
+     * Restricts a query aliasing protocol_instances as {@code pi} to the enrolments the compliance
+     * export lists. The filters match /protocols/compliance-summary:
+     * <ul>
+     *   <li>enrolled_at within [startDate, endDate], as {@link #enrolledWithin};</li>
+     *   <li>one protocol (null: every protocol);</li>
+     *   <li>the patients mv_patient_facility_latest puts at one facility (null or empty: every facility).</li>
+     * </ul>
+     * Every value is bound with {@code ?}.
+     */
+    protected static Condition inComplianceExport(UUID protocolDefinitionId, String facilityId,
+                                                  OffsetDateTime startDate, OffsetDateTime endDate) {
+        Condition condition = enrolledWithin(startDate, endDate);
+        if (protocolDefinitionId != null) {
+            condition = condition.and(DSL.condition(
+                    "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
+                    protocolDefinitionId.toString()));
+        }
+        if (facilityId != null && !facilityId.isEmpty()) {
+            condition = condition.and(DSL.condition(
+                    "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + " IN (SELECT "
+                            + MV_PATIENT_FACILITY_LATEST.PATIENT_ID.getName() + " FROM "
+                            + MV_PATIENT_FACILITY_LATEST.getName() + " WHERE "
+                            + MV_PATIENT_FACILITY_LATEST.FACILITY_ID.getName() + " = ?)",
+                    facilityId));
+        }
+        return condition;
     }
 
     /**

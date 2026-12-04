@@ -30,18 +30,11 @@ public class ExportService {
         writer.println("patient_id,protocol_canonical,status,enrolled_at," +
                 "total_steps,completed_steps,overdue_steps,missed_steps,compliance_rate");
 
-        List<ProtocolInstance> instances;
-        if (protocolDefinitionId != null) {
-            instances = protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId);
-        } else {
-            instances = protocolInstanceRepository.findAll();
-        }
+        List<ProtocolInstance> instances = protocolInstanceRepository.findForComplianceExport(
+                protocolDefinitionId, facilityId, startDate, endDate);
 
-        List<UUID> instanceIds = instances.stream().map(ProtocolInstance::getId).collect(Collectors.toList());
-        Map<UUID, List<StepInstance>> stepsByInstance = stepInstanceRepository
-                .findByProtocolInstanceIdIn(instanceIds)
-                .stream()
-                .collect(Collectors.groupingBy(StepInstance::getProtocolInstanceId));
+        Map<UUID, List<StepInstance>> stepsByInstance =
+                stepsByEnrolment(protocolDefinitionId, facilityId, startDate, endDate);
 
         for (ProtocolInstance pi : instances) {
             List<StepInstance> steps = stepsByInstance.getOrDefault(pi.getId(), List.of());
@@ -67,18 +60,11 @@ public class ExportService {
 
     public List<Map<String, Object>> exportComplianceJson(UUID protocolDefinitionId, String facilityId,
                                                            OffsetDateTime startDate, OffsetDateTime endDate) {
-        List<ProtocolInstance> instances;
-        if (protocolDefinitionId != null) {
-            instances = protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId);
-        } else {
-            instances = protocolInstanceRepository.findAll();
-        }
+        List<ProtocolInstance> instances = protocolInstanceRepository.findForComplianceExport(
+                protocolDefinitionId, facilityId, startDate, endDate);
 
-        List<UUID> instanceIds = instances.stream().map(ProtocolInstance::getId).collect(Collectors.toList());
-        Map<UUID, List<StepInstance>> stepsByInstance = stepInstanceRepository
-                .findByProtocolInstanceIdIn(instanceIds)
-                .stream()
-                .collect(Collectors.groupingBy(StepInstance::getProtocolInstanceId));
+        Map<UUID, List<StepInstance>> stepsByInstance =
+                stepsByEnrolment(protocolDefinitionId, facilityId, startDate, endDate);
 
         List<Map<String, Object>> results = new ArrayList<>();
         for (ProtocolInstance pi : instances) {
@@ -106,6 +92,17 @@ public class ExportService {
             results.add(row);
         }
         return results;
+    }
+
+    /**
+     * The steps of the exported enrolments, by enrolment id. The repository selects the enrolments
+     * with the same filters inside its query, so the steps match the enrolments listed.
+     */
+    private Map<UUID, List<StepInstance>> stepsByEnrolment(UUID protocolDefinitionId, String facilityId,
+                                                           OffsetDateTime startDate, OffsetDateTime endDate) {
+        return stepInstanceRepository.findForComplianceExport(protocolDefinitionId, facilityId, startDate, endDate)
+                .stream()
+                .collect(Collectors.groupingBy(StepInstance::getProtocolInstanceId));
     }
 
     private String escapeCsv(String value) {
