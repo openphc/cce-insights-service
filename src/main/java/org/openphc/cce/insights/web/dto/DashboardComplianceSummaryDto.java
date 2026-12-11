@@ -24,7 +24,10 @@ public class DashboardComplianceSummaryDto {
     @Data
     @Builder
     public static class FacilityComplianceDto {
+        /** Every known facility: the facility table plus any facility seen only in events. */
         private long trackedFacilities;
+        /** Facilities with events or protocol steps in the period; the compliance bands count only these. */
+        private long activeFacilities;
         private long above90;
         private long between75And90;
         private long below75;
