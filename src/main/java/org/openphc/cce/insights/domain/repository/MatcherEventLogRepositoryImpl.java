@@ -208,6 +208,20 @@ public class MatcherEventLogRepositoryImpl
     }
 
     @Override
+    public List<Object[]> findRegisteredFacilities() {
+        var fac = facilityFinal("fac");
+        return dsl.select(
+                    DSL.field("fac.facility_id"),
+                    DSL.field("fac.facility_name"),
+                    DSL.field("fac.district_name"))
+                  .from(fac)
+                  .where(DSL.field("fac.facility_id").ne(""))
+                  .orderBy(DSL.field("fac.facility_id"))
+                  .fetch()
+                  .map(r -> new Object[]{r.get(0, String.class), r.get(1, String.class), r.get(2, String.class)});
+    }
+
+    @Override
     public List<Object[]> findPractitionerCandidateEvents(OffsetDateTime startDate, OffsetDateTime endDate,
                                                            String facilityId, String resourceType) {
         String fid = str(facilityId);
