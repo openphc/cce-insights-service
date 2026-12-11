@@ -16,6 +16,13 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
 
     List<Object[]> findFacilityNames();
 
+    /**
+     * (facility_id, facility_name, district_name) of every facility in the {@code facility}
+     * reference table, whether or not it has sent any event. Name and district are blank
+     * when nobody has set them.
+     */
+    List<Object[]> findRegisteredFacilities();
+
     List<String> findDistinctPractitioners();
 
     /**
