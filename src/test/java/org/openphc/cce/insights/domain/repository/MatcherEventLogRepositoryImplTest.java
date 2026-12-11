@@ -51,6 +51,16 @@ class MatcherEventLogRepositoryImplTest {
     }
 
     @Test
+    void registeredFacilitiesAreReadFromTheFacilityTable() {
+        repository.findRegisteredFacilities();
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("from facility fac")
+                .contains("fac.district_name")
+                .contains("fac.facility_id <> ?"));
+    }
+
+    @Test
     void facilityCountsCanBeNarrowedToOneSource() {
         repository.countByFacility(null, "spice", null, null, null);
 
