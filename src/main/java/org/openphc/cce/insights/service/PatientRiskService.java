@@ -25,10 +25,17 @@ public class PatientRiskService {
 
     @Cacheable(value = "analytics", key = "'risk-hotspots-' + #startDate + '-' + #endDate")
     public List<AtRiskHotspotDto> getAtRiskHotspots(OffsetDateTime startDate, OffsetDateTime endDate) {
-        // Build facility name lookup
+        // Name each facility as the facility ranking does: the facility table first, then the
+        // name carried on its events, and the ID only when neither has one.
         Map<String, String> facilityNameMap = new LinkedHashMap<>();
         for (Object[] row : matcherEventLogRepository.findFacilityNames()) {
             facilityNameMap.put((String) row[0], (String) row[1]);
+        }
+        for (Object[] row : matcherEventLogRepository.findRegisteredFacilities()) {
+            String registeredName = (String) row[1];
+            if (registeredName != null && !registeredName.isBlank()) {
+                facilityNameMap.put((String) row[0], registeredName);
+            }
         }
 
         // Per-facility patient risk counts, aggregated entirely in ClickHouse (see
