@@ -897,7 +897,7 @@ Event counts grouped by FHIR `resourceType` with optional facility and date rang
 
 ### 4.4 GET `/v1/insights/events/by-facility`
 
-Event counts grouped by facility, with resource type breakdown per facility.
+Event counts grouped by facility, with resource type breakdown per facility. Each facility carries a `facilityName`, resolved as described in [Facility names](#facility-names).
 
 Results are sorted by `facilityId`. Paging is optional:
 - Without `limit` or `cursor`, every facility comes back in one response. `pagination.hasMore` is `false` and `pagination.nextCursor` is `null`.
@@ -923,6 +923,7 @@ Results are sorted by `facilityId`. Paging is optional:
   "data": [
     {
       "facilityId": "0002",
+      "facilityName": "Kicukiro Health Center",
       "totalEvents": 3200,
       "byResourceType": [
         { "resourceType": "Encounter", "count": 1100 },
@@ -934,6 +935,7 @@ Results are sorted by `facilityId`. Paging is optional:
     },
     {
       "facilityId": "0015",
+      "facilityName": "0015",
       "totalEvents": 2800,
       "byResourceType": [
         { "resourceType": "Encounter", "count": 980 },
@@ -1494,6 +1496,16 @@ New protocol enrollments over time, with optional facility breakdown. Tracks pro
 
 ## 9. Facility Analytics
 
+### Facility names
+
+Wherever an endpoint returns a `facilityName` for a facility it lists (the facility ranking, `events/by-facility`, `patients/at-risk-hotspots` and `lookups/facilities`), the name is resolved the same way, by `FacilityNames` (`service/FacilityNames.java`):
+
+1. The facility table (`MatcherEventLogRepository#findRegisteredFacilities()`), when it has a non-blank name for the ID.
+2. Otherwise the name carried on the facility's events (`MatcherEventLogRepository#findFacilityNames()`).
+3. Otherwise the facility ID itself.
+
+Only the name is looked up this way: which facilities an endpoint lists, and its counts, come from that endpoint's own query.
+
 ### 9.1 GET `/v1/insights/facilities/ranking`
 
 Facility leaderboard ranked by compliance rate, deviation count, or event volume. Enables management oversight and targeted interventions.
@@ -1744,7 +1756,7 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
 }
 ```
 
-`facilityName` falls back to `facilityId` when `MatcherEventLogRepository#findFacilityNames()` has no display name for that facility.
+`facilityName` is resolved as described in [Facility names](#facility-names): the facility table first, then the name on the facility's events, then `facilityId`.
 
 **Compliance categories per patient** (computed):
 | Category | Condition |
@@ -2060,7 +2072,7 @@ Returns all protocol definitions for use in dropdown filters.
 
 ### 14.2 GET `/v1/insights/lookups/facilities`
 
-Returns distinct facility IDs from event data.
+Returns the facilities seen in event data, each with its ID and name, for facility selectors (the Compliance facility dropdown) and for labelling facility IDs (the Deviations pages). The name is resolved as described in [Facility names](#facility-names). The list is sorted by name (case-insensitive), then by ID.
 
 **Required Scope:** `dashboard:read`
 
@@ -2069,9 +2081,9 @@ Returns distinct facility IDs from event data.
 ```json
 {
   "data": [
-    "FAC-KGL-001",
-    "FAC-KGL-002",
-    "FAC-HYE-003"
+    { "id": "FAC-HYE-003", "name": "FAC-HYE-003" },
+    { "id": "FAC-KGL-002", "name": "Kacyiru District Hospital" },
+    { "id": "FAC-KGL-001", "name": "Kicukiro Health Center" }
   ]
 }
 ```
