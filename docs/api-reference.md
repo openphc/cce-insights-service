@@ -1498,7 +1498,7 @@ New protocol enrollments over time, with optional facility breakdown. Tracks pro
 
 ### Facility names
 
-Wherever an endpoint returns a `facilityName` for a facility it lists (the facility ranking, `events/by-facility`, `patients/at-risk-hotspots` and `lookups/facilities`), the name is resolved the same way, by `FacilityNames` (`service/FacilityNames.java`):
+Wherever an endpoint returns a `facilityName` for a facility it lists (the facility ranking, the practitioner ranking, `events/by-facility`, `patients/at-risk-hotspots` and `lookups/facilities`), the name is resolved the same way, by `FacilityNames` (`service/FacilityNames.java`):
 
 1. The facility table (`MatcherEventLogRepository#findRegisteredFacilities()`), when it has a non-blank name for the ID.
 2. Otherwise the name carried on the facility's events (`MatcherEventLogRepository#findFacilityNames()`).
@@ -2379,6 +2379,8 @@ Rank practitioners by compliance rate, deviation count, or event volume.
     {
       "practitionerRef": "Practitioner/HLC-PRAC-2025-00005",
       "practitionerName": "Dr. Kwizera Emmanuel",
+      "facilityId": "FAC-KGL-001",
+      "facilityName": "Kicukiro Health Center",
       "complianceRate": 0.89,
       "deviationCount": 3,
       "totalPatients": 42,
@@ -2387,6 +2389,8 @@ Rank practitioners by compliance rate, deviation count, or event volume.
   ]
 }
 ```
+
+`facilityId` is the facility on the practitioner's first event, `null` when their events carry none. `facilityName` is resolved as described in [Facility names](#facility-names).
 
 ---
 
