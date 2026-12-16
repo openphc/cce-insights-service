@@ -138,7 +138,7 @@ Inbound clinical event audit trail. Queried for patient timeline views and **eve
 | `event_time` | `TIMESTAMPTZ` | Yes | Clinical event timestamp |
 | `received_at` | `TIMESTAMPTZ` | Yes | Server ingestion timestamp |
 | `source` | `VARCHAR` | Yes | Origin system (e.g., `rhie-mediator`, `ebuzima/kigali-south`) — group-by key for source system metrics |
-| `data` | `JSONB` | Yes | Full CloudEvent data payload. Contains `resourceType` (group-by key) and practitioner references (extracted via JSONB path queries). See §3.3 for extraction paths. |
+| `data` | `JSONB` | Yes | Full CloudEvent data payload. Contains `resourceType` (group-by key) and practitioner references (extracted by the service, see §3.3). |
 | `processing_status` | `VARCHAR` | Yes | `MATCHED`, `ZERO_MATCH`, `DUPLICATE` — used for processing quality metrics |
 | `facility_id` | `VARCHAR` | Yes | Facility FOSA ID — group-by key for facility metrics |
 | `protocol_instance_id` | `UUID` | Yes | Matched protocol instance (NULL for zero-match/duplicate) |
@@ -338,34 +338,22 @@ The thresholds come from `step_sla_state_transition` (1.x read `step_instance.ov
 | `OVERDUE` | `warning` |
 | `MISSED` | `critical` |
 
-### 3.3 Practitioner Reference Extraction (JSONB)
+### 3.3 Practitioner Reference Extraction
 
-Practitioner references are embedded within the `event_log.data` JSONB column at resource-type-specific paths. The Insights Service uses `COALESCE` across multiple JSONB paths to extract the practitioner reference regardless of resource type.
+Practitioner references are embedded in each event's resource body (the CloudEvent `data`) at resource-type-specific paths. The Insights Service reads the body of every event of a type that can carry one and extracts the reference in Java (`service/PractitionerExtractor.java`); the `practitioner_ref` / `practitioner_display` MATERIALIZED columns are not populated and are not used.
 
-| Resource Type | Reference Path | Display Path |
-|---|---|---|
-| `Encounter` | `data->'participant'->0->'individual'->>'reference'` | `data->'participant'->0->'individual'->>'display'` |
-| `Observation` | `data->'performer'->0->>'reference'` | `data->'performer'->0->>'display'` |
-| `Condition` | `data->'asserter'->>'reference'` | `data->'asserter'->>'display'` |
-| `MedicationRequest` | `data->'requester'->>'reference'` | `data->'requester'->>'display'` |
-| `MedicationDispense` | `data->'performer'->0->'actor'->>'reference'` | `data->'performer'->0->'actor'->>'display'` |
-| `MedicationAdministration` | `data->'performer'->0->'actor'->>'reference'` | `data->'performer'->0->'actor'->>'display'` |
-| `ServiceRequest` | `data->'requester'->>'reference'` | `data->'requester'->>'display'` |
-| `Procedure` | `data->'performer'->0->'actor'->>'reference'` | `data->'performer'->0->'actor'->>'display'` |
-| `Immunization` | `data->'performer'->0->'actor'->>'reference'` | `data->'performer'->0->'actor'->>'display'` |
+| Resource types | Where the practitioner is found |
+|---|---|
+| Encounter | `participant[].individual` |
+| Observation, Consent, ServiceRequest, DiagnosticReport | `performer[]` (a Reference) |
+| Procedure, MedicationDispense, Immunization | `performer[].actor` |
+| MedicationRequest, ServiceRequest | `requester` |
+| Condition, AllergyIntolerance, Procedure | `asserter`, then `recorder` |
+| Composition, CarePlan | `author` (an array, or a single Reference) |
 
-**Unified extraction expression:**
-```sql
-COALESCE(
-  data->'participant'->0->'individual'->>'reference',   -- Encounter
-  data->'performer'->0->>'reference',                    -- Observation
-  data->'asserter'->>'reference',                        -- Condition
-  data->'requester'->>'reference',                       -- MedicationRequest, ServiceRequest
-  data->'performer'->0->'actor'->>'reference'            -- MedicationDispense, Procedure, Immunization
-) AS practitioner_ref
-```
+The first `Practitioner/...` reference found, in that order, is the event's practitioner; its `display` is the practitioner's name on that event.
 
-> **Note:** If a source system does not include practitioner references in event payloads, those events will have `NULL` practitioner_ref and will be excluded from practitioner-grouped metrics. The `display` field is best-effort — availability depends on source system behavior.
+> **Note:** Events with no `Practitioner/...` reference are excluded from practitioner-grouped metrics. The `display` is best-effort — availability depends on source system behavior. A practitioner's name is the `display` on any of their events; with none, clients show the ID without the `Practitioner/` prefix.
 
 ### 3.4 Event Volume Formulas
 
