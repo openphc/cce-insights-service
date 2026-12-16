@@ -180,7 +180,7 @@ public class EventVolumeService {
         // countByPractitioner() relied on the unpopulated inbound_event_logs.practitioner_ref
         // materialized column (see PractitionerExtractor) - parse each candidate event's resource
         // body directly instead, same as PractitionerRankingService.
-        List<Object[]> rows = new ArrayList<>(); // [practitioner_ref, practitioner_display, resource_type, count=1]
+        List<Object[]> rows = new ArrayList<>(); // [practitioner_ref, practitioner_display, resource_type, count=1, facility_id]
         for (Object[] candidate : matcherEventLogRepository.findPractitionerCandidateEvents(
                 startDate, endDate, facilityId, resourceType)) {
             String dataJson = (String) candidate[2];
@@ -190,18 +190,26 @@ public class EventVolumeService {
                 PractitionerExtractor.PractitionerRef found = PractitionerExtractor.extract(root);
                 if (found == null) continue;
                 String bodyResourceType = root.has("resourceType") ? root.get("resourceType").asString(null) : null;
-                rows.add(new Object[]{found.reference(), found.display(), bodyResourceType, 1L});
+                rows.add(new Object[]{found.reference(), found.display(), bodyResourceType, 1L, candidate[1]});
             } catch (Exception e) {
                 log.debug("Failed to parse resource body for practitioner extraction: {}", e.getMessage());
             }
         }
-        // rows: [practitioner_ref, practitioner_display, resource_type, count]. Sorted by practitioner
+        // rows: [practitioner_ref, practitioner_display, resource_type, count, facility_id]. Sorted by practitioner
         // reference, the order the endpoint pages in (references are unique, so the order is total).
         Map<String, List<Object[]>> grouped = new TreeMap<>();
         for (Object[] row : rows) {
             grouped.computeIfAbsent((String) row[0], k -> new ArrayList<>()).add(row);
         }
+        // Name each facility as the facility ranking does (see FacilityNames).
+        Map<String, String> facilityNames = FacilityNames.byId(matcherEventLogRepository);
         return grouped.entrySet().stream().map(e -> {
+            // The practitioner's facility: the first of their events that carries one.
+            String practitionerFacility = e.getValue().stream()
+                    .map(r -> (String) r[4])
+                    .filter(id -> id != null && !id.isBlank())
+                    .findFirst()
+                    .orElse(null);
             Map<String, Long> countByResourceType = new LinkedHashMap<>();
             for (Object[] r : e.getValue()) {
                 countByResourceType.merge((String) r[2], ((Number) r[3]).longValue(), Long::sum);
@@ -217,6 +225,8 @@ public class EventVolumeService {
             return PractitionerEventCountDto.builder()
                     .practitionerRef(e.getKey())
                     .practitionerDisplay(display)
+                    .facilityId(practitionerFacility)
+                    .facilityName(practitionerFacility != null ? facilityNames.getOrDefault(practitionerFacility, practitionerFacility) : null)
                     .totalEvents(total)
                     .byResourceType(byType)
                     .build();
