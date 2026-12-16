@@ -154,6 +154,8 @@ public class EventVolumeService {
         for (Object[] row : rows) {
             grouped.computeIfAbsent((String) row[0], k -> new ArrayList<>()).add(row);
         }
+        // Name each facility as the facility ranking does (see FacilityNames).
+        Map<String, String> facilityNames = FacilityNames.byId(matcherEventLogRepository);
         return grouped.entrySet().stream().map(e -> {
             List<ResourceTypeCountDto> byType = e.getValue().stream()
                     .map(r -> ResourceTypeCountDto.builder()
@@ -164,6 +166,7 @@ public class EventVolumeService {
             long total = byType.stream().mapToLong(ResourceTypeCountDto::getCount).sum();
             return FacilityEventCountDto.builder()
                     .facilityId(e.getKey())
+                    .facilityName(facilityNames.getOrDefault(e.getKey(), e.getKey()))
                     .totalEvents(total)
                     .byResourceType(byType)
                     .build();

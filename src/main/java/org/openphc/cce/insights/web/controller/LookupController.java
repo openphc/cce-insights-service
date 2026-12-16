@@ -6,6 +6,7 @@ import org.openphc.cce.insights.domain.repository.MatcherEventLogRepository;
 import org.openphc.cce.insights.domain.repository.InboundEventRepository;
 import org.openphc.cce.insights.domain.repository.ProtocolDefinitionRepository;
 import org.openphc.cce.insights.domain.repository.ProtocolInstanceRepository;
+import org.openphc.cce.insights.service.FacilityNames;
 import org.openphc.cce.insights.service.PractitionerRankingService;
 import org.openphc.cce.insights.web.dto.ApiResponse;
 import org.springframework.cache.annotation.Cacheable;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,16 +71,16 @@ public class LookupController {
     @Cacheable(value = "lookups", key = "'facilities'")
     public ResponseEntity<ApiResponse<List<Map<String, String>>>> getFacilities() {
         List<String> facilityIds = matcherEventLogRepository.findDistinctFacilityIds();
-        Map<String, String> nameMap = new LinkedHashMap<>();
-        for (Object[] row : matcherEventLogRepository.findFacilityNames()) {
-            nameMap.put((String) row[0], (String) row[1]);
-        }
+        // Name each facility as the facility ranking does (see FacilityNames); list them by name.
+        Map<String, String> nameMap = FacilityNames.byId(matcherEventLogRepository);
         List<Map<String, String>> result = facilityIds.stream().map(id -> {
             Map<String, String> map = new LinkedHashMap<>();
             map.put("id", id);
             map.put("name", nameMap.getOrDefault(id, id));
             return map;
-        }).collect(Collectors.toList());
+        }).sorted(Comparator.comparing((Map<String, String> m) -> m.get("name"), String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(m -> m.get("id")))
+          .collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 

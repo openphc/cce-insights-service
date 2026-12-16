@@ -125,6 +125,21 @@ class EventVolumeServiceTest {
     }
 
     @Test
+    void byFacility_namesEachFacilityFromTheFacilityTableThenItsEventsThenItsId() {
+        when(matcherEventLogRepository.countByFacility(any(), any(), any(), any(), any())).thenReturn(List.of(
+                new Object[]{"FAC-1", "Encounter", 1L}, new Object[]{"FAC-2", "Encounter", 1L},
+                new Object[]{"FAC-3", "Encounter", 1L}));
+        when(matcherEventLogRepository.findFacilityNames()).thenReturn(List.<Object[]>of(
+                new Object[]{"FAC-1", "FAC-1"}, new Object[]{"FAC-2", "Kanja Health Centre"}));
+        when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
+                new Object[]{"FAC-1", "Embu County Referral Hospital", "Embu County"}));
+
+        assertThat(service.getByFacility(null, null, null))
+                .extracting(FacilityEventCountDto::getFacilityName)
+                .containsExactly("Embu County Referral Hospital", "Kanja Health Centre", "FAC-3");
+    }
+
+    @Test
     void trends_passTheResourceTypeFilter() {
         service.getTrends("weekly", null, null, "FAC-1", null, "Encounter");
         service.getTrends("weekly", null, null, null, "spice", "Encounter");
