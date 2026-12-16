@@ -8,12 +8,12 @@ import org.openphc.cce.insights.domain.repository.MatcherEventLogRepository;
  * Facility names in the order the facility ranking uses them: the facility table first, then the
  * name carried on the facility's events. A facility with neither is absent; callers show its ID.
  */
-final class FacilityNames {
+public final class FacilityNames {
 
     private FacilityNames() {
     }
 
-    static Map<String, String> byId(MatcherEventLogRepository repository) {
+    public static Map<String, String> byId(MatcherEventLogRepository repository) {
         Map<String, String> names = new HashMap<>();
         for (Object[] row : repository.findFacilityNames()) {
             names.put((String) row[0], (String) row[1]);
