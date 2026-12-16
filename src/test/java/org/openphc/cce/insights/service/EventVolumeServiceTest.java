@@ -116,6 +116,26 @@ class EventVolumeServiceTest {
     }
 
     @Test
+    void byPractitioner_givesTheFirstFacilityTheirEventsCarry_namedFromTheFacilityTable() {
+        String body = "{\"resourceType\":\"Encounter\",\"participant\":[{\"individual\":{\"reference\":\"%s\"}}]}";
+        when(matcherEventLogRepository.findPractitionerCandidateEvents(any(), any(), any(), any())).thenReturn(List.of(
+                new Object[]{"P-1", "", String.format(body, "Practitioner/a")},
+                new Object[]{"P-1", "FAC-1", String.format(body, "Practitioner/a")},
+                new Object[]{"P-2", "FAC-9", String.format(body, "Practitioner/b")},
+                new Object[]{"P-3", null, String.format(body, "Practitioner/c")}));
+        when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
+                new Object[]{"FAC-1", "Embu County Referral Hospital", "Embu County"}));
+
+        assertThat(service.getByPractitioner(null, null, null, null))
+                .extracting(PractitionerEventCountDto::getPractitionerRef,
+                        PractitionerEventCountDto::getFacilityId, PractitionerEventCountDto::getFacilityName)
+                .containsExactly(
+                        tuple("Practitioner/a", "FAC-1", "Embu County Referral Hospital"),
+                        tuple("Practitioner/b", "FAC-9", "FAC-9"),
+                        tuple("Practitioner/c", null, null));
+    }
+
+    @Test
     void byFacility_isSortedByFacilityId() {
         when(matcherEventLogRepository.countByFacility(any(), any(), any(), any(), any())).thenReturn(List.of(
                 new Object[]{"FAC-2", "Encounter", 9L}, new Object[]{"FAC-1", "Encounter", 1L}));

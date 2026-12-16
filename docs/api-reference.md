@@ -960,6 +960,8 @@ Results are sorted by `facilityId`. Paging is optional:
 
 Event counts grouped by practitioner, with resource type breakdown. Practitioner references are extracted from the `event_log.data` JSONB payload using resource-type-specific paths (e.g., `participant[0].individual.reference` for Encounter, `performer[0].reference` for Observation).
 
+Each practitioner carries the facility on their first event that has one (`facilityId`, `null` when none of their events carries a facility) and its `facilityName`, resolved as described in [Facility names](#facility-names).
+
 Results are sorted by `practitionerRef`. To get the next page, pass the next cursor from `pagination` as `cursor`. A page never repeats or skips a practitioner.
 
 **Required Scope:** `dashboard:read`
@@ -984,6 +986,7 @@ Results are sorted by `practitionerRef`. To get the next page, pass the next cur
       "practitionerRef": "Practitioner/HLC-PRAC-2025-00005",
       "practitionerDisplay": "Dr. Aziz Muhammed",
       "facilityId": "0002",
+      "facilityName": "Kigali Health Center",
       "totalEvents": 480,
       "byResourceType": [
         { "resourceType": "Encounter", "count": 180 },
@@ -996,6 +999,7 @@ Results are sorted by `practitionerRef`. To get the next page, pass the next cur
       "practitionerRef": "Practitioner/f830114a-bc0b-410e-b8c7-79e61c0df653",
       "practitionerDisplay": "Dr. Marie Uwimana",
       "facilityId": "0002",
+      "facilityName": "Kigali Health Center",
       "totalEvents": 320,
       "byResourceType": [
         { "resourceType": "Encounter", "count": 120 },
@@ -1498,7 +1502,7 @@ New protocol enrollments over time, with optional facility breakdown. Tracks pro
 
 ### Facility names
 
-Wherever an endpoint returns a `facilityName` for a facility it lists (the facility ranking, the practitioner ranking, `events/by-facility`, `patients/at-risk-hotspots` and `lookups/facilities`), the name is resolved the same way, by `FacilityNames` (`service/FacilityNames.java`):
+Wherever an endpoint returns a `facilityName` for a facility it lists (the facility ranking, the practitioner ranking, `events/by-facility`, `events/by-practitioner`, `patients/at-risk-hotspots` and `lookups/facilities`), the name is resolved the same way, by `FacilityNames` (`service/FacilityNames.java`):
 
 1. The facility table (`MatcherEventLogRepository#findRegisteredFacilities()`), when it has a non-blank name for the ID.
 2. Otherwise the name carried on the facility's events (`MatcherEventLogRepository#findFacilityNames()`).
