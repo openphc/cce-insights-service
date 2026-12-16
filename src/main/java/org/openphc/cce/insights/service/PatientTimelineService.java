@@ -382,10 +382,28 @@ public class PatientTimelineService {
                 stepToEvent.values().stream().distinct().collect(Collectors.toList()));
         Map<UUID, MatcherEventLog> eventMap = eventLogs.stream().collect(Collectors.toMap(MatcherEventLog::getId, e -> e));
 
+        // The practitioner on each step's event, found the way the practitioner ranking finds one.
+        Map<UUID, PractitionerExtractor.PractitionerRef> practitionerByEvent = new HashMap<>();
+        for (MatcherEventLog el : eventLogs) {
+            PractitionerExtractor.PractitionerRef found = el.getData() != null ? extractPractitionerRef(el.getData()) : null;
+            if (found != null) practitionerByEvent.put(el.getId(), found);
+        }
+        Map<String, String> practitionerNames = lookUpPractitionerNames(practitionerByEvent.values());
+
         for (Map.Entry<UUID, UUID> entry : stepToEvent.entrySet()) {
             MatcherEventLog el = eventMap.get(entry.getValue());
             if (el != null) {
-                String practitioner = el.getData() != null ? extractPractitioner(el.getData()) : null;
+                PractitionerExtractor.PractitionerRef ref = practitionerByEvent.get(el.getId());
+                String practitioner;
+                if (ref != null) {
+                    // Its display on this event, else a display it has on another event (as the
+                    // practitioner ranking names it), else its ID without "Practitioner/".
+                    practitioner = ref.display() != null ? ref.display()
+                            : practitionerNames.getOrDefault(ref.reference(), ref.label());
+                } else {
+                    // No Practitioner reference: whoever else the event names, if anyone.
+                    practitioner = el.getData() != null ? extractPractitioner(el.getData()) : null;
+                }
                 String facilityId = el.getFacilityId();
                 // Prefer the envelope-sourced facilityname (tibERbu and any future adaptor that
                 // sets it directly) over re-deriving it from the FHIR body. Falls back to the
@@ -407,6 +425,44 @@ public class PatientTimelineService {
 
     private record EventContext(String practitioner, String facilityId, String facilityName) {}
 
+    private PractitionerExtractor.PractitionerRef extractPractitionerRef(String jsonData) {
+        try {
+            return PractitionerExtractor.extract(objectMapper.readTree(jsonData));
+        } catch (Exception e) {
+            log.debug("Failed to extract practitioner: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Names for the practitioners whose step event gives a reference but no display: the display
+     * another of their events carries. One query, for these practitioners only; empty when every
+     * practitioner already has a name.
+     */
+    private Map<String, String> lookUpPractitionerNames(Collection<PractitionerExtractor.PractitionerRef> refs) {
+        Set<String> unnamed = refs.stream()
+                .filter(r -> r.display() == null)
+                .map(PractitionerExtractor.PractitionerRef::reference)
+                .collect(Collectors.toCollection(TreeSet::new));
+        if (unnamed.isEmpty()) return Map.of();
+        Map<String, String> names = new HashMap<>();
+        try {
+            for (String body : matcherEventLogRepository.findPractitionerEventBodies(unnamed)) {
+                if (body == null || body.isEmpty()) continue;
+                try {
+                    PractitionerExtractor.collectDisplays(objectMapper.readTree(body), names);
+                } catch (Exception e) {
+                    log.debug("Failed to read practitioner names: {}", e.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            // The names are a nicety: the timeline still shows each practitioner's ID.
+            log.warn("Practitioner name lookup failed: {}", e.getMessage());
+        }
+        names.keySet().retainAll(unnamed);
+        return names;
+    }
+
     /**
      * When a completed step's work happened: its completed_at, which Matcher takes from the event's
      * clinical time (the time in the FHIR payload, e.g. Condition.recordedDate). It is the same time
@@ -419,8 +475,9 @@ public class PatientTimelineService {
     }
 
     /**
-     * Extract practitioner display name from FHIR JSON data.
-     * Supports: Encounter.participant[].individual, Observation.performer[], Condition.asserter
+     * Who an event without a Practitioner reference names (a display, or another kind of
+     * reference): Encounter.participant[].individual, Observation.performer[], Condition.asserter.
+     * Events with a Practitioner reference are read by {@link PractitionerExtractor} instead.
      */
     private String extractPractitioner(String jsonData) {
         try {
