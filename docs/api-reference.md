@@ -236,7 +236,7 @@ Full compliance timeline for a patient across all enrolled protocols. Combines e
             "stepStatus": "COMPLETED",
             "slaStatus": "MET",
             "source": "ebuzima/kigali-south",
-            "practitioner": "Practitioner/PUID-0000195-9",
+            "practitioner": "Dr. Uwase",
             "facilityId": "0002",
             "facilityName": "Kicukiro Health Center",
             "requiredBehavior": "must",
@@ -325,6 +325,11 @@ day, has one instance per cycle.
   - `groupInstanceId` is the group instance it is in. It is null for a step in no group.
   - Each has its own `status`, `stepStatus`, `slaStatus`, `effectiveDateTime`, `dueDate`, `source`,
     `practitioner`, `facilityId` and `facilityName`, as on the row.
+- A completed step's `practitioner` is the practitioner on the event that completed it, found as
+  described in [Practitioners](#practitioners). It is their `display` on that event, else a
+  `display` they carry on another event (one extra query, only for practitioners the step events
+  do not name), else their ID without the `Practitioner/` prefix. For an event with no
+  Practitioner reference, it is whoever else the event names (a display or another reference).
   - `description` says what its deviation is. It is null when it has none.
   - It is empty for a step with no step instance yet, and null on a group's row.
 
@@ -958,7 +963,7 @@ Results are sorted by `facilityId`. Paging is optional:
 
 ### 4.5 GET `/v1/insights/events/by-practitioner`
 
-Event counts grouped by practitioner, with resource type breakdown. Practitioner references are extracted from the `event_log.data` JSONB payload using resource-type-specific paths (e.g., `participant[0].individual.reference` for Encounter, `performer[0].reference` for Observation).
+Event counts grouped by practitioner, with resource type breakdown. Practitioners are found in each event's resource body as described in [Practitioners](#practitioners).
 
 Each practitioner carries the facility on their first event that has one (`facilityId`, `null` when none of their events carries a facility) and its `facilityName`, resolved as described in [Facility names](#facility-names).
 
@@ -1017,7 +1022,7 @@ Results are sorted by `practitionerRef`. To get the next page, pass the next cur
 }
 ```
 
-> **Note on practitioner extraction:** The `practitionerDisplay` field is extracted from the FHIR reference's `display` property when available (e.g., `data->'participant'->0->'individual'->>'display'`). If the source system does not include a display name, this field will be `null`.
+> **Note on practitioner extraction:** The `practitionerDisplay` field is the `display` next to the practitioner's reference, when an event carries one. If the source system does not include a display name, this field will be `null`.
 
 > **Note on practitioner JSONB extraction paths:**
 > | Resource Type | JSONB Path for Reference | JSONB Path for Display |
@@ -2302,6 +2307,18 @@ Returns compliance summary aggregated across all protocols in a single call. Wit
 ---
 
 ## 17. Practitioner Rankings
+
+### Practitioners
+
+The practitioner ranking, `events/by-practitioner` and the patient timeline find a practitioner in an event the same way, by `PractitionerExtractor` (`service/PractitionerExtractor.java`). It reads the event's resource body and takes the first `Practitioner/...` reference in:
+
+1. `participant[].individual` (Encounter);
+2. `performer[]`, a Reference or one under `actor` (Observation, Consent, ServiceRequest, DiagnosticReport, Procedure, MedicationDispense, Immunization);
+3. `requester` (MedicationRequest, ServiceRequest);
+4. `asserter`, then `recorder` (Condition, AllergyIntolerance, Procedure);
+5. `author`, an array or a single Reference (Composition, CarePlan).
+
+The ranking and `events/by-practitioner` read the events of those resource types only: Encounter, Observation, Condition, AllergyIntolerance, Consent, ServiceRequest, MedicationRequest, MedicationDispense, Procedure, DiagnosticReport, Immunization, Composition and CarePlan. A practitioner's name is the `display` next to their reference, on any of their events; with none, clients show the ID without the `Practitioner/` prefix.
 
 ### 17.1 GET `/v1/insights/practitioners/ranking`
 
