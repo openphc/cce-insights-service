@@ -296,6 +296,8 @@ GROUP BY el.facility_id, el.data->>'resourceType'
 ORDER BY el.facility_id, event_count DESC;
 ```
 
+Each facility's `facilityName` is then looked up by `FacilityNames`: the facility table first, then the name on its events, then the ID. The facility ranking, at-risk hotspots and the facility lookup name facilities the same way (see `api-reference.md`, "Facility names").
+
 **Event Volume by Practitioner:**
 
 Practitioner references are extracted from different JSONB paths depending on the FHIR resource type:
