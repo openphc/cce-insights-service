@@ -10,7 +10,6 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -25,18 +24,8 @@ public class PatientRiskService {
 
     @Cacheable(value = "analytics", key = "'risk-hotspots-' + #startDate + '-' + #endDate")
     public List<AtRiskHotspotDto> getAtRiskHotspots(OffsetDateTime startDate, OffsetDateTime endDate) {
-        // Name each facility as the facility ranking does: the facility table first, then the
-        // name carried on its events, and the ID only when neither has one.
-        Map<String, String> facilityNameMap = new LinkedHashMap<>();
-        for (Object[] row : matcherEventLogRepository.findFacilityNames()) {
-            facilityNameMap.put((String) row[0], (String) row[1]);
-        }
-        for (Object[] row : matcherEventLogRepository.findRegisteredFacilities()) {
-            String registeredName = (String) row[1];
-            if (registeredName != null && !registeredName.isBlank()) {
-                facilityNameMap.put((String) row[0], registeredName);
-            }
-        }
+        // Name each facility as the facility ranking does (see FacilityNames).
+        Map<String, String> facilityNameMap = FacilityNames.byId(matcherEventLogRepository);
 
         // Per-facility patient risk counts, aggregated entirely in ClickHouse (see
         // StepInstanceRepository#findAtRiskHotspotCounts for why this replaced a Java-side join).
