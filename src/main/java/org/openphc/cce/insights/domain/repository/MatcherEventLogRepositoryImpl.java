@@ -10,6 +10,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -236,13 +237,45 @@ public class MatcherEventLogRepositoryImpl
                   .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName())
-                          .in("Encounter", "Observation", "MedicationRequest", "Procedure", "Consent"))
+                          .in(PRACTITIONER_RESOURCE_TYPES))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()).ne(""))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName() + " = ?", rt, rt))
                   .fetch()
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, String.class), r.get(2, String.class)});
+    }
+
+    /**
+     * The FHIR resource types a practitioner can be found in: the same list as
+     * {@code service.PractitionerExtractor#RESOURCE_TYPES}, which reads them.
+     */
+    private static final List<String> PRACTITIONER_RESOURCE_TYPES = List.of(
+            "Encounter", "Observation", "Condition", "AllergyIntolerance", "Consent",
+            "ServiceRequest", "MedicationRequest", "MedicationDispense", "Procedure",
+            "DiagnosticReport", "Immunization", "Composition", "CarePlan");
+
+    /** Most event bodies {@link #findPractitionerEventBodies} reads for one lookup. */
+    private static final int PRACTITIONER_NAME_LOOKUP_LIMIT = 500;
+
+    @Override
+    public List<String> findPractitionerEventBodies(Collection<String> practitionerRefs) {
+        if (practitionerRefs == null || practitionerRefs.isEmpty()) return List.of();
+        var iel = INBOUND_EVENT_LOGS.as("iel");
+        String payload = "iel." + INBOUND_EVENT_LOGS.RAW_PAYLOAD.getName();
+        // Only events that mention one of the references and carry a display somewhere: the
+        // caller reads the display next to the reference. No FINAL: a duplicate row names the
+        // practitioner the same way.
+        return dsl.select(DSL.field("JSONExtractRaw(" + payload + ", 'data')"))
+                  .from(iel)
+                  .where(DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName())
+                          .in(PRACTITIONER_RESOURCE_TYPES))
+                  .and(DSL.or(practitionerRefs.stream()
+                          .map(ref -> DSL.condition("position(" + payload + ", ?) > 0", ref))
+                          .toList()))
+                  .and(DSL.condition("position(" + payload + ", '\"display\"') > 0"))
+                  .limit(PRACTITIONER_NAME_LOOKUP_LIMIT)
+                  .fetch(0, String.class);
     }
 
     @Override
