@@ -1748,6 +1748,7 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
     {
       "facilityId": "0008",
       "facilityName": "Kaliganj UHC",
+      "districtName": "Embu County",
       "totalPatients": 62,
       "onTrack": { "count": 18, "percentage": 29.0 },
       "atRisk": { "count": 24, "percentage": 38.7 },
@@ -1756,6 +1757,7 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
     {
       "facilityId": "0002",
       "facilityName": "0002",
+      "districtName": null,
       "totalPatients": 156,
       "onTrack": { "count": 95, "percentage": 60.9 },
       "atRisk": { "count": 38, "percentage": 24.4 },
@@ -1766,6 +1768,8 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
 ```
 
 `facilityName` is resolved as described in [Facility names](#facility-names): the facility table first, then the name on the facility's events, then `facilityId`.
+
+`districtName` is the facility's county/district from the facility table, as the facility ranking gives it; `null` when the facility has no facility-table row or its district is blank.
 
 **Compliance categories per patient** (computed):
 | Category | Condition |

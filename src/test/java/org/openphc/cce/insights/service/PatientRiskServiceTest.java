@@ -13,7 +13,7 @@ import org.openphc.cce.insights.domain.repository.MatcherEventLogRepository;
 import org.openphc.cce.insights.domain.repository.StepInstanceRepository;
 import org.openphc.cce.insights.web.dto.AtRiskHotspotDto;
 
-/** Hotspots name each facility as the facility ranking does. The repositories are mocked. */
+/** Hotspots name each facility, and give its county, as the facility ranking does. The repositories are mocked. */
 class PatientRiskServiceTest {
 
     private final DeviationRepository deviationRepository = mock(DeviationRepository.class);
@@ -58,5 +58,21 @@ class PatientRiskServiceTest {
 
         assertThat(hotspots).extracting(AtRiskHotspotDto::getFacilityName)
                 .containsExactly("Kanja Health Centre", "FID-UNKNOWN");
+    }
+
+    @Test
+    void aHotspotGivesItsCountyFromTheFacilityTableAndNoneWhenBlankOrUnregistered() {
+        when(stepInstanceRepository.findAtRiskHotspotCounts(any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-EMBU", 1L, 0L, 0L},
+                new Object[]{"FID-BLANK", 1L, 0L, 0L},
+                new Object[]{"FID-UNREGISTERED", 1L, 0L, 0L}));
+        when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-EMBU", "Embu County Referral Hospital", "Embu County"},
+                new Object[]{"FID-BLANK", "Kanja Health Centre", " "}));
+
+        List<AtRiskHotspotDto> hotspots = service.getAtRiskHotspots(null, null);
+
+        assertThat(hotspots).extracting(AtRiskHotspotDto::getDistrictName)
+                .containsExactly("Embu County", null, null);
     }
 }
