@@ -10,7 +10,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -25,10 +25,15 @@ public class PatientRiskService {
 
     @Cacheable(value = "analytics", key = "'risk-hotspots-' + #startDate + '-' + #endDate")
     public List<AtRiskHotspotDto> getAtRiskHotspots(OffsetDateTime startDate, OffsetDateTime endDate) {
-        // Build facility name lookup
-        Map<String, String> facilityNameMap = new LinkedHashMap<>();
-        for (Object[] row : matcherEventLogRepository.findFacilityNames()) {
-            facilityNameMap.put((String) row[0], (String) row[1]);
+        // Name each facility as the facility ranking does (see FacilityNames).
+        Map<String, String> facilityNameMap = FacilityNames.byId(matcherEventLogRepository);
+        // And give its county as the ranking does: the facility table's district, blank meaning none.
+        Map<String, String> districtMap = new HashMap<>();
+        for (Object[] row : matcherEventLogRepository.findRegisteredFacilities()) {
+            String district = (String) row[2];
+            if (district != null && !district.isBlank()) {
+                districtMap.put((String) row[0], district);
+            }
         }
 
         // Per-facility patient risk counts, aggregated entirely in ClickHouse (see
@@ -43,6 +48,7 @@ public class PatientRiskService {
             return AtRiskHotspotDto.builder()
                     .facilityId(facilityId)
                     .facilityName(facilityNameMap.getOrDefault(facilityId, facilityId))
+                    .districtName(districtMap.get(facilityId))
                     .totalPatients(totalPatients)
                     .onTrack(AtRiskHotspotDto.CategoryCount.builder()
                             .count(onTrack)
