@@ -8,6 +8,8 @@ import lombok.Data;
 public class AtRiskHotspotDto {
     private String facilityId;
     private String facilityName;
+    /** The facility's county/district from the facility table, as in the facility ranking; null when not set. */
+    private String districtName;
     private long totalPatients;
     private CategoryCount onTrack;
     private CategoryCount atRisk;

@@ -79,7 +79,7 @@ graph TB
 
 **This service does NOT handle:** event ingestion, protocol matching, step completion, deviation detection, time-based transitions, authentication/authorization, or any write operations.
 
-> **Event Volume Analytics:** In addition to compliance-focused analytics, the Insights Service provides event volume metrics — counts of clinical events grouped by FHIR `resourceType`, facility, practitioner, and source system. These metrics are derived from the `event_log` table (immutable log of all inbound CloudEvents maintained by the Matcher Service; `matcher_event_logs` in ClickHouse, `compliance_event_logs` before 2.0.0). Practitioner information is extracted from the `event_log.data` JSONB column using resource-type-specific paths.
+> **Event Volume Analytics:** In addition to compliance-focused analytics, the Insights Service provides event volume metrics — counts of clinical events grouped by FHIR `resourceType`, facility, practitioner, and source system. These metrics are derived from the `event_log` table (immutable log of all inbound CloudEvents maintained by the Matcher Service; `matcher_event_logs` in ClickHouse, `compliance_event_logs` before 2.0.0). Practitioner information is read from each event's resource body by `PractitionerExtractor` (see Event Volume by Practitioner below).
 
 > **Ingestion Analytics:** The Insights Service also queries the `inbound_event` table (owned by the Collector Service) to provide ingestion pipeline metrics — acceptance/rejection funnels, rejection reason analysis, source data quality scores, and pipeline loss tracking. Source comparison and source-level event counts are also powered by `inbound_event` to capture ALL received events, not just compliance-matched ones.
 
@@ -296,42 +296,24 @@ GROUP BY el.facility_id, el.data->>'resourceType'
 ORDER BY el.facility_id, event_count DESC;
 ```
 
+Each facility's `facilityName` is then looked up by `FacilityNames`: the facility table first, then the name on its events, then the ID. The facility ranking, at-risk hotspots and the facility lookup name facilities the same way (see `api-reference.md`, "Facility names").
+
 **Event Volume by Practitioner:**
 
-Practitioner references are extracted from different JSONB paths depending on the FHIR resource type:
+The service reads the resource body of every non-duplicate event of a type that can carry a practitioner (`MatcherEventLogRepository#findPractitionerCandidateEvents`: Encounter, Observation, Condition, AllergyIntolerance, Consent, ServiceRequest, MedicationRequest, MedicationDispense, Procedure, DiagnosticReport, Immunization, Composition, CarePlan) and finds the practitioner in Java with `PractitionerExtractor`, then counts events per practitioner and resource type. (The `inbound_event_logs.practitioner_ref` MATERIALIZED column is not populated, so it is not used.) The practitioner ranking and the patient timeline find practitioners the same way.
 
-| Resource Type | JSONB Path | Example Value |
-|---|---|---|
-| Encounter | `data->'participant'->0->'individual'->'reference'` | `Practitioner/HLC-PRAC-2025-00005` |
-| Observation | `data->'performer'->0->'reference'` | `Practitioner/HLC-PRAC-2025-00005` |
-| Condition | `data->'asserter'->'reference'` | `Practitioner/f830114a-...` |
-| MedicationRequest | `data->'requester'->'reference'` | `Practitioner/f830114a-...` |
-| MedicationDispense | `data->'performer'->0->'actor'->'reference'` | `Practitioner/...` |
-| MedicationAdministration | `data->'performer'->0->'actor'->'reference'` | `Practitioner/...` |
-| ServiceRequest | `data->'requester'->'reference'` | `Practitioner/...` |
-| Procedure | `data->'performer'->0->'actor'->'reference'` | `Practitioner/...` |
-| Immunization | `data->'performer'->0->'actor'->'reference'` | `Practitioner/...` |
+| Resource types | Where the practitioner is found |
+|---|---|
+| Encounter | `participant[].individual` |
+| Observation, Consent, ServiceRequest, DiagnosticReport | `performer[]` (a Reference) |
+| Procedure, MedicationDispense, Immunization | `performer[].actor` |
+| MedicationRequest, ServiceRequest | `requester` |
+| Condition, AllergyIntolerance, Procedure | `asserter`, then `recorder` |
+| Composition, CarePlan | `author` (an array, or a single Reference) |
 
-```sql
-SELECT
-  COALESCE(
-    el.data->'participant'->0->'individual'->>'reference',
-    el.data->'performer'->0->>'reference',
-    el.data->'asserter'->>'reference',
-    el.data->'requester'->>'reference',
-    el.data->'performer'->0->'actor'->>'reference'
-  ) AS practitioner_ref,
-  el.data->>'resourceType' AS resource_type,
-  COUNT(*) AS event_count
-FROM event_log el
-WHERE el.processing_status != 'DUPLICATE'
-  AND (:facilityId IS NULL OR el.facility_id = :facilityId)
-  AND (:startDate IS NULL OR el.event_time >= :startDate)
-  AND (:endDate IS NULL OR el.event_time <= :endDate)
-GROUP BY practitioner_ref, resource_type
-HAVING practitioner_ref IS NOT NULL
-ORDER BY event_count DESC;
-```
+The first `Practitioner/...` reference found, in that order, is the event's practitioner; its `display` is the practitioner's name on that event.
+
+On the patient timeline, a step's practitioner with no `display` on the step's event is named from another of their events that has one (`MatcherEventLogRepository#findPractitionerEventBodies`, one query for the unnamed practitioners only), else shown by ID without the `Practitioner/` prefix. See `api-reference.md`, "Practitioners".
 
 **Event Volume by Source System:**
 ```sql

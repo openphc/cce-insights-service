@@ -16,6 +16,7 @@ import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -65,11 +66,12 @@ public class DashboardService {
             facilityHIEPatients.put((String) row[0], ((Number) row[1]).longValue());
         }
 
-        // Top 3 and Bottom 3 facilities by compliance rate
-        List<FacilityRankingDto> topFacilities = facilityRankingService.getRankings(
-                startDate, endDate, "complianceRate", "desc", 3, null);
-        List<FacilityRankingDto> bottomFacilities = facilityRankingService.getRankings(
-                startDate, endDate, "complianceRate", "asc", 3, null);
+        // Top 3 and Bottom 3 facilities by compliance rate. Rankings list active facilities
+        // first, so dropping the inactive ones leaves only facilities that have a score.
+        List<FacilityRankingDto> topFacilities = activeOnly(facilityRankingService.getRankings(
+                startDate, endDate, "complianceRate", "desc", 3, null));
+        List<FacilityRankingDto> bottomFacilities = activeOnly(facilityRankingService.getRankings(
+                startDate, endDate, "complianceRate", "asc", 3, null));
 
         // Enrich facility rankings with HIE patient counts
         enrichFacilitiesWithHIE(topFacilities, facilityHIEPatients);
@@ -103,17 +105,19 @@ public class DashboardService {
                 ? Math.round((double) compliantPatients / totalPatients * 1000.0) / 10.0
                 : 0.0;
 
-        // Facility compliance — get all facilities (large limit)
+        // Facility compliance — get all facilities (large limit). The total counts every known
+        // facility; the compliance bands only count active ones, as inactive ones have no score.
         List<FacilityRankingDto> allFacilities = facilityRankingService.getRankings(
                 startDate, endDate, "complianceRate", "desc", 1000, null);
         long totalFacilities = allFacilities.size();
-        long facilityAbove90 = allFacilities.stream()
+        List<FacilityRankingDto> activeFacilities = activeOnly(allFacilities);
+        long facilityAbove90 = activeFacilities.stream()
                 .filter(f -> f.getComplianceRate() > 90.0)
                 .count();
-        long facilityBetween75And90 = allFacilities.stream()
+        long facilityBetween75And90 = activeFacilities.stream()
                 .filter(f -> f.getComplianceRate() >= 75.0 && f.getComplianceRate() <= 90.0)
                 .count();
-        long facilityBelow75 = allFacilities.stream()
+        long facilityBelow75 = activeFacilities.stream()
                 .filter(f -> f.getComplianceRate() < 75.0)
                 .count();
 
@@ -148,6 +152,7 @@ public class DashboardService {
                         .build())
                 .facilities(DashboardComplianceSummaryDto.FacilityComplianceDto.builder()
                         .trackedFacilities(totalFacilities)
+                        .activeFacilities(activeFacilities.size())
                         .above90(facilityAbove90)
                         .between75And90(facilityBetween75And90)
                         .below75(facilityBelow75)
@@ -164,6 +169,10 @@ public class DashboardService {
                         .below75(practitionerBelow75)
                         .build())
                 .build();
+    }
+
+    private static List<FacilityRankingDto> activeOnly(List<FacilityRankingDto> facilities) {
+        return facilities.stream().filter(FacilityRankingDto::isActive).collect(Collectors.toList());
     }
 
     private void enrichFacilitiesWithHIE(List<FacilityRankingDto> facilities, Map<String, Long> facilityHIEPatients) {
