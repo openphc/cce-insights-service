@@ -137,7 +137,10 @@ public class ProtocolInstanceRepositoryImpl
         List<ProtocolInstance> content = dsl.select(DSL.asterisk())
                 .from(pi)
                 .where(condition)
-                .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()).desc())
+                // id breaks enrolled_at ties, so offset paging sees one fixed order and no row
+                // shows on two pages or none.
+                .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()).desc(),
+                         DSL.field("pi." + PROTOCOL_INSTANCES.ID.getName()).asc())
                 .limit(pageable.getPageSize())
                 .offset(pageable.getOffset())
                 .fetch()
@@ -202,7 +205,10 @@ public class ProtocolInstanceRepositoryImpl
         List<ProtocolInstance> content = dsl.select(DSL.asterisk())
                 .from(pi)
                 .where(condition)
-                .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()).desc())
+                // id breaks enrolled_at ties, so offset paging sees one fixed order and no row
+                // shows on two pages or none.
+                .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()).desc(),
+                         DSL.field("pi." + PROTOCOL_INSTANCES.ID.getName()).asc())
                 .limit(pageable.getPageSize())
                 .offset(pageable.getOffset())
                 .fetch()
@@ -231,7 +237,10 @@ public class ProtocolInstanceRepositoryImpl
         List<ProtocolInstance> content = dsl.select(DSL.asterisk())
                 .from(pi)
                 .where(condition)
-                .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()).desc())
+                // id breaks enrolled_at ties, so offset paging sees one fixed order and no row
+                // shows on two pages or none.
+                .orderBy(DSL.field("pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName()).desc(),
+                         DSL.field("pi." + PROTOCOL_INSTANCES.ID.getName()).asc())
                 .limit(pageable.getPageSize())
                 .offset(pageable.getOffset())
                 .fetch()
