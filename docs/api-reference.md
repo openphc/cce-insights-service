@@ -151,7 +151,7 @@ List patients enrolled in a protocol, filterable by compliance status.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `status` | String | — | Filter: `on_track`, `at_risk`, `non_compliant` |
+| `status` | String | — | Filter: `on_track` or `non_compliant`. A filtered page holds `limit` matching patients while more match, and the cursor counts matching patients. |
 | `facilityId` | String | — | Filter by facility |
 | `limit` | Integer | `50` | Page size (max 200) |
 | `cursor` | String | — | Pagination cursor |
@@ -168,7 +168,7 @@ List patients enrolled in a protocol, filterable by compliance status.
       "enrolledAt": "2026-01-15T10:00:00Z",
       "status": "active",
       "complianceRate": 0.50,
-      "complianceCategory": "at_risk",
+      "complianceCategory": "non_compliant",
       "stepsCompleted": 3,
       "totalSteps": 6,
       "activeDeviations": 1,
@@ -183,12 +183,13 @@ List patients enrolled in a protocol, filterable by compliance status.
 }
 ```
 
-**Compliance Categories:**
+**Compliance Categories** (per protocol instance; the UI shows `on_track` as "Compliant"):
 | Category | Definition |
 |---|---|
-| `on_track` | All steps completed on time or early, no active overdue/missed steps |
-| `at_risk` | Has one or more overdue steps (not yet missed) |
-| `non_compliant` | Has one or more missed steps |
+| `non_compliant` | Has any deviation (overdue, missed or order violation), or a step still outstanding is `OVERDUE` or `MISSED` |
+| `on_track` | Otherwise: no deviation and nothing outstanding is late |
+
+This matches the dashboard's Compliant / Non-Compliant Care Journeys tiles, which count a patient with any deviation as non-compliant. A patient who completed a step out of order is therefore `non_compliant` even when every step is done or not yet due.
 
 ---
 

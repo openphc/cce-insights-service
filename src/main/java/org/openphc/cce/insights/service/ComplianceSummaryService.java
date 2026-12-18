@@ -145,6 +145,10 @@ public class ComplianceSummaryService {
                 .build();
     }
 
+    private static final Sort ENROLLED_AT_DESC = Sort.by(Sort.Direction.DESC, "enrolledAt");
+    /** Enrolments read per query when the patient list is filtered by compliance category. */
+    static final int STATUS_FILTER_BATCH_SIZE = 500;
+
     @Cacheable(value = "analytics", key = "'protocol-patients-' + #protocolDefinitionId + '-' + #statusFilter + '-' + #patientIdFilter + '-' + #startDate + '-' + #endDate + '-' + #limit + '-' + #offset")
     public List<PatientComplianceDto> getProtocolPatients(UUID protocolDefinitionId, String statusFilter, String patientIdFilter,
                                                           OffsetDateTime startDate, OffsetDateTime endDate,
@@ -153,41 +157,56 @@ public class ComplianceSummaryService {
                 .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
-        // Same enrolment cohort (enrolled_at in range) as the protocol compliance summary.
-        Pageable pageable = PageRequest.of(offset / Math.max(limit, 1), limit, Sort.by(Sort.Direction.DESC, "enrolledAt"));
-        Page<ProtocolInstance> page;
-        if (patientIdFilter != null && !patientIdFilter.isEmpty()) {
-            page = protocolInstanceRepository.findByProtocolDefinitionIdAndPatientIdContaining(
-                    protocolDefinitionId, patientIdFilter, startDate, endDate, pageable);
-        } else if (statusFilter != null && !statusFilter.isEmpty()) {
-            // Fetch all sorted, then filter in-memory (status is computed, not a DB column)
-            page = protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId, startDate, endDate, pageable);
-        } else {
-            page = protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId, startDate, endDate, pageable);
+        boolean byStatus = statusFilter != null && !statusFilter.isEmpty();
+        if (!byStatus) {
+            Pageable pageable = PageRequest.of(offset / Math.max(limit, 1), limit, ENROLLED_AT_DESC);
+            return toPatientRows(findCohortPage(protocolDefinitionId, patientIdFilter, startDate, endDate, pageable));
         }
 
-        // Batch-load steps and deviation counts for the whole page in 2 queries
-        List<UUID> pageIds = page.getContent().stream().map(ProtocolInstance::getId).collect(Collectors.toList());
+        // The category is computed, not stored, so it cannot be filtered in the query. Walk the
+        // cohort in batches and keep the matches; offset and limit count matching patients, so a
+        // page is only short when no more patients match.
+        List<PatientComplianceDto> matches = new ArrayList<>();
+        int needed = offset + limit;
+        for (int batch = 0; matches.size() < needed; batch++) {
+            List<ProtocolInstance> instances = findCohortPage(protocolDefinitionId, patientIdFilter, startDate, endDate,
+                    PageRequest.of(batch, STATUS_FILTER_BATCH_SIZE, ENROLLED_AT_DESC));
+            for (PatientComplianceDto row : toPatientRows(instances)) {
+                if (statusFilter.equalsIgnoreCase(row.getComplianceCategory())) matches.add(row);
+            }
+            if (instances.size() < STATUS_FILTER_BATCH_SIZE) break;
+        }
+        return matches.subList(Math.min(offset, matches.size()), Math.min(needed, matches.size()));
+    }
+
+    /** Same enrolment cohort (enrolled_at in range) as the protocol compliance summary, newest first. */
+    private List<ProtocolInstance> findCohortPage(UUID protocolDefinitionId, String patientIdFilter,
+                                                  OffsetDateTime startDate, OffsetDateTime endDate, Pageable pageable) {
+        Page<ProtocolInstance> page = patientIdFilter != null && !patientIdFilter.isEmpty()
+                ? protocolInstanceRepository.findByProtocolDefinitionIdAndPatientIdContaining(
+                        protocolDefinitionId, patientIdFilter, startDate, endDate, pageable)
+                : protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId, startDate, endDate, pageable);
+        return page.getContent();
+    }
+
+    /** One row per enrolment, with its steps and deviation count batch-loaded in 2 queries. */
+    private List<PatientComplianceDto> toPatientRows(List<ProtocolInstance> instances) {
+        if (instances.isEmpty()) return List.of();
+        List<UUID> ids = instances.stream().map(ProtocolInstance::getId).collect(Collectors.toList());
         Map<UUID, List<StepInstance>> stepsByInstance = stepInstanceRepository
-                .findByProtocolInstanceIdIn(pageIds)
+                .findByProtocolInstanceIdIn(ids)
                 .stream()
                 .collect(Collectors.groupingBy(StepInstance::getProtocolInstanceId));
         Map<UUID, Long> devCountByInstance = deviationRepository
-                .countDeviationsByProtocolInstanceIdIn(pageIds)
+                .countDeviationsByProtocolInstanceIdIn(ids)
                 .stream()
                 .collect(Collectors.toMap(r -> (UUID) r[0], r -> (Long) r[1]));
 
         List<PatientComplianceDto> results = new ArrayList<>();
-        for (ProtocolInstance pi : page.getContent()) {
+        for (ProtocolInstance pi : instances) {
             List<StepInstance> steps = stepsByInstance.getOrDefault(pi.getId(), List.of());
             long completedCount = steps.stream().filter(StepInstance::isCompleted).count();
             double rate = steps.isEmpty() ? 0.0 : (double) completedCount / steps.size();
-            String category = computeCategory(steps);
-
-            if (statusFilter != null && !statusFilter.isEmpty() && !statusFilter.equalsIgnoreCase(category)) {
-                continue;
-            }
-
             long activeDevs = devCountByInstance.getOrDefault(pi.getId(), 0L);
 
             results.add(PatientComplianceDto.builder()
@@ -197,7 +216,7 @@ public class ComplianceSummaryService {
                     .enrolledAt(pi.getEnrolledAt())
                     .status(pi.getStatus().name().toLowerCase())
                     .complianceRate(Math.round(rate * 1000.0) / 10.0)
-                    .complianceCategory(category)
+                    .complianceCategory(computeCategory(steps, activeDevs))
                     .stepsCompleted(completedCount)
                     .totalSteps(steps.size())
                     .activeDeviations(activeDevs)
@@ -267,7 +286,17 @@ public class ComplianceSummaryService {
                 .build();
     }
 
-    private String computeCategory(List<StepInstance> steps) {
+    /**
+     * A patient's compliance category on one protocol instance. It is {@code non_compliant} when
+     * the instance has any deviation (overdue, missed or order violation), which is the rule the
+     * dashboard's compliant/non-compliant tiles use, or when a step still outstanding is MISSED or
+     * OVERDUE but no deviation has been recorded for it yet. Otherwise it is {@code on_track}.
+     * <p>
+     * Example: three steps, the first completed out of order (one ORDER_VIOLATION deviation), the
+     * other two not yet due → {@code non_compliant}.
+     */
+    static String computeCategory(List<StepInstance> steps, long deviationCount) {
+        if (deviationCount > 0) return "non_compliant";
         boolean hasMissed = steps.stream().anyMatch(s -> !s.isCompleted() && s.getSlaStatus() == SlaStatus.MISSED);
         if (hasMissed) return "non_compliant";
         boolean hasOverdue = steps.stream().anyMatch(s -> !s.isCompleted() && s.getSlaStatus() == SlaStatus.OVERDUE);
