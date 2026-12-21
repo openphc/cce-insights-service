@@ -41,11 +41,8 @@ public class PractitionerRankingService {
                     .stream().map(ProtocolInstance::getPatientId).collect(Collectors.toSet());
         }
 
-        // Build facility name lookup
-        Map<String, String> facilityNameMap = new LinkedHashMap<>();
-        for (Object[] row : matcherEventLogRepository.findFacilityNames()) {
-            facilityNameMap.put((String) row[0], (String) row[1]);
-        }
+        // Name each facility as the facility ranking does (see FacilityNames).
+        Map<String, String> facilityNameMap = FacilityNames.byId(matcherEventLogRepository);
 
         // Practitioner summary derived by parsing each candidate event's resource body directly -
         // inbound_event_logs.practitioner_ref/practitioner_display are ClickHouse MATERIALIZED

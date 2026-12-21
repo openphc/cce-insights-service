@@ -76,8 +76,18 @@ public class FacilityRankingService {
             inboundEventsMap.put(facilityId, ((Number) row[2]).longValue());
         }
 
-        // Collect all known facility IDs from all sources
+        // Every facility in the facility table is listed, active or not; a facility that sends
+        // events without a facility-table row is listed too, so nothing that has data drops off.
+        Map<String, String> registeredNameMap = new LinkedHashMap<>();
+        Map<String, String> registeredDistrictMap = new LinkedHashMap<>();
+        for (Object[] row : matcherEventLogRepository.findRegisteredFacilities()) {
+            String facilityId = (String) row[0];
+            registeredNameMap.put(facilityId, blankToNull((String) row[1]));
+            registeredDistrictMap.put(facilityId, blankToNull((String) row[2]));
+        }
+
         Set<String> allFacilities = new LinkedHashSet<>();
+        allFacilities.addAll(registeredNameMap.keySet());
         allFacilities.addAll(eventCountMap.keySet());
         allFacilities.addAll(totalStepsMap.keySet());
 
@@ -89,13 +99,20 @@ public class FacilityRankingService {
             long completedSteps = completedStepsMap.getOrDefault(facilityId, 0L);
             long outbound = outboundEventsMap.getOrDefault(facilityId, 0L);
             long inbound = inboundEventsMap.getOrDefault(facilityId, 0L);
-            double complianceRate = totalSteps > 0
+            boolean active = eventCountMap.containsKey(facilityId) || totalStepsMap.containsKey(facilityId);
+            Double complianceRate = !active ? null
+                    : totalSteps > 0
                     ? Math.round((double) completedSteps / totalSteps * 1000.0) / 10.0
                     : 100.0;
+            String facilityName = registeredNameMap.get(facilityId) != null
+                    ? registeredNameMap.get(facilityId)
+                    : facilityNameMap.getOrDefault(facilityId, facilityId);
 
             return FacilityRankingDto.builder()
                     .facilityId(facilityId)
-                    .facilityName(facilityNameMap.getOrDefault(facilityId, facilityId))
+                    .facilityName(facilityName)
+                    .districtName(registeredDistrictMap.get(facilityId))
+                    .active(active)
                     .totalEvents(events)
                     .outboundEvents(outbound)
                     .inboundEvents(inbound)
@@ -105,35 +122,40 @@ public class FacilityRankingService {
                     .build();
         }).collect(Collectors.toList());
 
-        Comparator<FacilityRankingDto> comparator = switch (sortBy != null ? sortBy : "complianceRate") {
-            case "complianceRate" -> Comparator.comparingDouble(FacilityRankingDto::getComplianceRate);
+        // Active facilities are ranked by the requested measure; inactive ones have nothing to
+        // rank on, so they follow, unranked, in name order.
+        Comparator<FacilityRankingDto> activeComparator = switch (sortBy != null ? sortBy : "complianceRate") {
             case "deviationCount" -> Comparator.comparingLong(FacilityRankingDto::getActiveDeviations);
             case "eventVolume", "totalEvents" -> Comparator.comparingLong(FacilityRankingDto::getTotalEvents);
             default -> Comparator.comparingDouble(FacilityRankingDto::getComplianceRate);
         };
-
         if ("desc".equalsIgnoreCase(order)) {
-            comparator = comparator.reversed();
+            activeComparator = activeComparator.reversed();
         }
-
-        rankings.sort(comparator);
+        List<FacilityRankingDto> activeFacilities = rankings.stream()
+                .filter(FacilityRankingDto::isActive)
+                .sorted(activeComparator)
+                .toList();
+        List<FacilityRankingDto> inactiveFacilities = rankings.stream()
+                .filter(facility -> !facility.isActive())
+                .sorted(Comparator.comparing(FacilityRankingDto::getFacilityName, String.CASE_INSENSITIVE_ORDER))
+                .toList();
 
         int rank = 1;
         List<FacilityRankingDto> ranked = new ArrayList<>();
-        for (FacilityRankingDto dto : rankings) {
-            if (rank > limit) break;
-            ranked.add(FacilityRankingDto.builder()
-                    .rank(rank++)
-                    .facilityId(dto.getFacilityId())
-                    .facilityName(dto.getFacilityName())
-                    .totalEvents(dto.getTotalEvents())
-                    .outboundEvents(dto.getOutboundEvents())
-                    .inboundEvents(dto.getInboundEvents())
-                    .totalEnrollments(dto.getTotalEnrollments())
-                    .activeDeviations(dto.getActiveDeviations())
-                    .complianceRate(dto.getComplianceRate())
-                    .build());
+        for (FacilityRankingDto dto : activeFacilities) {
+            if (ranked.size() >= limit) break;
+            dto.setRank(rank++);
+            ranked.add(dto);
+        }
+        for (FacilityRankingDto dto : inactiveFacilities) {
+            if (ranked.size() >= limit) break;
+            ranked.add(dto);
         }
         return ranked;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 }

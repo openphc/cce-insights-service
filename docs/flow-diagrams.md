@@ -161,23 +161,26 @@ flowchart TD
     J --> K
 ```
 
-### 7.2 Event Volume by Practitioner (JSONB Extraction)
+### 7.2 Event Volume by Practitioner
 
 ```mermaid
 sequenceDiagram
     participant Controller as EventVolumeController
     participant Service as EventVolumeService
-    participant DB as PostgreSQL
+    participant Repo as MatcherEventLogRepository
+    participant DB as ClickHouse
 
-    Controller->>Service: getEventsByPractitioner(facilityId, resourceType, dateRange)
+    Controller->>Service: getByPractitioner(facilityId, resourceType, dateRange)
 
-    Service->>DB: SELECT COALESCE(<br/>  data->'participant'->0->'individual'->>'reference',<br/>  data->'performer'->0->>'reference',<br/>  data->'asserter'->>'reference',<br/>  data->'requester'->>'reference',<br/>  data->'performer'->0->'actor'->>'reference'<br/>) AS practitioner_ref,<br/>COUNT(*) ...<br/>GROUP BY practitioner_ref
+    Service->>Repo: findPractitionerCandidateEvents(dateRange, facilityId, resourceType)
+    Repo->>DB: SELECT subject, facility_id, data<br/>FROM matcher_event_logs JOIN inbound_event_logs<br/>WHERE not DUPLICATE AND resource_type IN<br/>(types that can carry a practitioner)
+    DB-->>Repo: candidate event rows
+    Repo-->>Service: (subject, facility_id, data JSON)[]
 
-    Note right of DB: JSONB path varies<br/>by FHIR resource type.<br/>COALESCE tries all paths.
+    Service->>Service: PractitionerExtractor.extract(body)<br/>participant / performer / requester /<br/>asserter / recorder / author
+    Note right of Service: Events with no Practitioner/...<br/>reference are skipped.
 
-    DB-->>Service: practitioner_ref, resource_type, count rows
-
-    Service->>Service: Filter NULL practitioner_ref<br/>Extract display name from JSONB<br/>Build DTOs
+    Service->>Service: Group by practitioner and resource type<br/>Facility: first event that has one,<br/>named by FacilityNames<br/>Build DTOs
 
     Service-->>Controller: PractitionerEventCountDto[]
     Controller-->>Controller: Wrap in pagination envelope

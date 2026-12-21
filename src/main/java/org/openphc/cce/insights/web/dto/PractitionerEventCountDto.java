@@ -11,6 +11,7 @@ public class PractitionerEventCountDto {
     private String practitionerRef;
     private String practitionerDisplay;
     private String facilityId;
+    private String facilityName;
     private long totalEvents;
     private List<ResourceTypeCountDto> byResourceType;
 }

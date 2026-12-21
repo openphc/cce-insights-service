@@ -9,6 +9,7 @@ import java.util.List;
 @Builder
 public class FacilityEventCountDto {
     private String facilityId;
+    private String facilityName;
     private long totalEvents;
     private List<ResourceTypeCountDto> byResourceType;
 }
