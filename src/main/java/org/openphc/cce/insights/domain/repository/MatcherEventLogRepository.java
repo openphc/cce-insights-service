@@ -3,6 +3,7 @@ package org.openphc.cce.insights.domain.repository;
 import org.openphc.cce.insights.domain.entity.MatcherEventLog;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,6 +16,13 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
     List<String> findDistinctFacilityIds();
 
     List<Object[]> findFacilityNames();
+
+    /**
+     * (facility_id, facility_name, district_name) of every facility in the {@code facility}
+     * reference table, whether or not it has sent any event. Name and district are blank
+     * when nobody has set them.
+     */
+    List<Object[]> findRegisteredFacilities();
 
     List<String> findDistinctPractitioners();
 
@@ -33,6 +41,14 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
     /** Same, narrowed to one FHIR resource type (null: every type that can carry a practitioner). */
     List<Object[]> findPractitionerCandidateEvents(OffsetDateTime startDate, OffsetDateTime endDate,
                                                     String facilityId, String resourceType);
+
+    /**
+     * Resource bodies (the CloudEvent {@code data} JSON) of events that mention any of the given
+     * practitioner references and carry a display, at most a few hundred. The caller reads each
+     * practitioner's name from them: the patient timeline names a practitioner whose step event
+     * has the reference but no display.
+     */
+    List<String> findPractitionerEventBodies(Collection<String> practitionerRefs);
 
     List<Object[]> countByResourceType(String facilityId, String source,
                                        OffsetDateTime startDate, OffsetDateTime endDate);

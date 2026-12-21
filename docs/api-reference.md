@@ -151,7 +151,7 @@ List patients enrolled in a protocol, filterable by compliance status.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `status` | String | — | Filter: `on_track`, `at_risk`, `non_compliant` |
+| `status` | String | — | Filter: `on_track` or `non_compliant`. A filtered page holds `limit` matching patients while more match, and the cursor counts matching patients. |
 | `facilityId` | String | — | Filter by facility |
 | `limit` | Integer | `50` | Page size (max 200) |
 | `cursor` | String | — | Pagination cursor |
@@ -168,7 +168,7 @@ List patients enrolled in a protocol, filterable by compliance status.
       "enrolledAt": "2026-01-15T10:00:00Z",
       "status": "active",
       "complianceRate": 0.50,
-      "complianceCategory": "at_risk",
+      "complianceCategory": "non_compliant",
       "stepsCompleted": 3,
       "totalSteps": 6,
       "activeDeviations": 1,
@@ -183,12 +183,13 @@ List patients enrolled in a protocol, filterable by compliance status.
 }
 ```
 
-**Compliance Categories:**
+**Compliance Categories** (per protocol instance; the UI shows `on_track` as "Compliant"):
 | Category | Definition |
 |---|---|
-| `on_track` | All steps completed on time or early, no active overdue/missed steps |
-| `at_risk` | Has one or more overdue steps (not yet missed) |
-| `non_compliant` | Has one or more missed steps |
+| `non_compliant` | Has any deviation (overdue, missed or order violation), or a step still outstanding is `OVERDUE` or `MISSED` |
+| `on_track` | Otherwise: no deviation and nothing outstanding is late |
+
+This matches the dashboard's Compliant / Non-Compliant Care Journeys tiles, which count a patient with any deviation as non-compliant. A patient who completed a step out of order is therefore `non_compliant` even when every step is done or not yet due.
 
 ---
 
@@ -236,7 +237,7 @@ Full compliance timeline for a patient across all enrolled protocols. Combines e
             "stepStatus": "COMPLETED",
             "slaStatus": "MET",
             "source": "ebuzima/kigali-south",
-            "practitioner": "Practitioner/PUID-0000195-9",
+            "practitioner": "Dr. Uwase",
             "facilityId": "0002",
             "facilityName": "Kicukiro Health Center",
             "requiredBehavior": "must",
@@ -325,6 +326,11 @@ day, has one instance per cycle.
   - `groupInstanceId` is the group instance it is in. It is null for a step in no group.
   - Each has its own `status`, `stepStatus`, `slaStatus`, `effectiveDateTime`, `dueDate`, `source`,
     `practitioner`, `facilityId` and `facilityName`, as on the row.
+- A completed step's `practitioner` is the practitioner on the event that completed it, found as
+  described in [Practitioners](#practitioners). It is their `display` on that event, else a
+  `display` they carry on another event (one extra query, only for practitioners the step events
+  do not name), else their ID without the `Practitioner/` prefix. For an event with no
+  Practitioner reference, it is whoever else the event names (a display or another reference).
   - `description` says what its deviation is. It is null when it has none.
   - It is empty for a step with no step instance yet, and null on a group's row.
 
@@ -897,7 +903,7 @@ Event counts grouped by FHIR `resourceType` with optional facility and date rang
 
 ### 4.4 GET `/v1/insights/events/by-facility`
 
-Event counts grouped by facility, with resource type breakdown per facility.
+Event counts grouped by facility, with resource type breakdown per facility. Each facility carries a `facilityName`, resolved as described in [Facility names](#facility-names).
 
 Results are sorted by `facilityId`. Paging is optional:
 - Without `limit` or `cursor`, every facility comes back in one response. `pagination.hasMore` is `false` and `pagination.nextCursor` is `null`.
@@ -923,6 +929,7 @@ Results are sorted by `facilityId`. Paging is optional:
   "data": [
     {
       "facilityId": "0002",
+      "facilityName": "Kicukiro Health Center",
       "totalEvents": 3200,
       "byResourceType": [
         { "resourceType": "Encounter", "count": 1100 },
@@ -934,6 +941,7 @@ Results are sorted by `facilityId`. Paging is optional:
     },
     {
       "facilityId": "0015",
+      "facilityName": "0015",
       "totalEvents": 2800,
       "byResourceType": [
         { "resourceType": "Encounter", "count": 980 },
@@ -956,7 +964,9 @@ Results are sorted by `facilityId`. Paging is optional:
 
 ### 4.5 GET `/v1/insights/events/by-practitioner`
 
-Event counts grouped by practitioner, with resource type breakdown. Practitioner references are extracted from the `event_log.data` JSONB payload using resource-type-specific paths (e.g., `participant[0].individual.reference` for Encounter, `performer[0].reference` for Observation).
+Event counts grouped by practitioner, with resource type breakdown. Practitioners are found in each event's resource body as described in [Practitioners](#practitioners).
+
+Each practitioner carries the facility on their first event that has one (`facilityId`, `null` when none of their events carries a facility) and its `facilityName`, resolved as described in [Facility names](#facility-names).
 
 Results are sorted by `practitionerRef`. To get the next page, pass the next cursor from `pagination` as `cursor`. A page never repeats or skips a practitioner.
 
@@ -982,6 +992,7 @@ Results are sorted by `practitionerRef`. To get the next page, pass the next cur
       "practitionerRef": "Practitioner/HLC-PRAC-2025-00005",
       "practitionerDisplay": "Dr. Aziz Muhammed",
       "facilityId": "0002",
+      "facilityName": "Kigali Health Center",
       "totalEvents": 480,
       "byResourceType": [
         { "resourceType": "Encounter", "count": 180 },
@@ -994,6 +1005,7 @@ Results are sorted by `practitionerRef`. To get the next page, pass the next cur
       "practitionerRef": "Practitioner/f830114a-bc0b-410e-b8c7-79e61c0df653",
       "practitionerDisplay": "Dr. Marie Uwimana",
       "facilityId": "0002",
+      "facilityName": "Kigali Health Center",
       "totalEvents": 320,
       "byResourceType": [
         { "resourceType": "Encounter", "count": 120 },
@@ -1011,7 +1023,7 @@ Results are sorted by `practitionerRef`. To get the next page, pass the next cur
 }
 ```
 
-> **Note on practitioner extraction:** The `practitionerDisplay` field is extracted from the FHIR reference's `display` property when available (e.g., `data->'participant'->0->'individual'->>'display'`). If the source system does not include a display name, this field will be `null`.
+> **Note on practitioner extraction:** The `practitionerDisplay` field is the `display` next to the practitioner's reference, when an event carries one. If the source system does not include a display name, this field will be `null`.
 
 > **Note on practitioner JSONB extraction paths:**
 > | Resource Type | JSONB Path for Reference | JSONB Path for Display |
@@ -1494,6 +1506,16 @@ New protocol enrollments over time, with optional facility breakdown. Tracks pro
 
 ## 9. Facility Analytics
 
+### Facility names
+
+Wherever an endpoint returns a `facilityName` for a facility it lists (the facility ranking, the practitioner ranking, `events/by-facility`, `events/by-practitioner`, `patients/at-risk-hotspots` and `lookups/facilities`), the name is resolved the same way, by `FacilityNames` (`service/FacilityNames.java`):
+
+1. The facility table (`MatcherEventLogRepository#findRegisteredFacilities()`), when it has a non-blank name for the ID.
+2. Otherwise the name carried on the facility's events (`MatcherEventLogRepository#findFacilityNames()`).
+3. Otherwise the facility ID itself.
+
+Only the name is looked up this way: which facilities an endpoint lists, and its counts, come from that endpoint's own query.
+
 ### 9.1 GET `/v1/insights/facilities/ranking`
 
 Facility leaderboard ranked by compliance rate, deviation count, or event volume. Enables management oversight and targeted interventions.
@@ -1727,6 +1749,7 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
     {
       "facilityId": "0008",
       "facilityName": "Kaliganj UHC",
+      "districtName": "Embu County",
       "totalPatients": 62,
       "onTrack": { "count": 18, "percentage": 29.0 },
       "atRisk": { "count": 24, "percentage": 38.7 },
@@ -1735,6 +1758,7 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
     {
       "facilityId": "0002",
       "facilityName": "0002",
+      "districtName": null,
       "totalPatients": 156,
       "onTrack": { "count": 95, "percentage": 60.9 },
       "atRisk": { "count": 38, "percentage": 24.4 },
@@ -1744,7 +1768,9 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
 }
 ```
 
-`facilityName` falls back to `facilityId` when `MatcherEventLogRepository#findFacilityNames()` has no display name for that facility.
+`facilityName` is resolved as described in [Facility names](#facility-names): the facility table first, then the name on the facility's events, then `facilityId`.
+
+`districtName` is the facility's county/district from the facility table, as the facility ranking gives it; `null` when the facility has no facility-table row or its district is blank.
 
 **Compliance categories per patient** (computed):
 | Category | Condition |
@@ -2060,7 +2086,7 @@ Returns all protocol definitions for use in dropdown filters.
 
 ### 14.2 GET `/v1/insights/lookups/facilities`
 
-Returns distinct facility IDs from event data.
+Returns the facilities seen in event data, each with its ID and name, for facility selectors (the Compliance facility dropdown) and for labelling facility IDs (the Deviations pages). The name is resolved as described in [Facility names](#facility-names). The list is sorted by name (case-insensitive), then by ID.
 
 **Required Scope:** `dashboard:read`
 
@@ -2069,9 +2095,9 @@ Returns distinct facility IDs from event data.
 ```json
 {
   "data": [
-    "FAC-KGL-001",
-    "FAC-KGL-002",
-    "FAC-HYE-003"
+    { "id": "FAC-HYE-003", "name": "FAC-HYE-003" },
+    { "id": "FAC-KGL-002", "name": "Kacyiru District Hospital" },
+    { "id": "FAC-KGL-001", "name": "Kicukiro Health Center" }
   ]
 }
 ```
@@ -2287,6 +2313,18 @@ Returns compliance summary aggregated across all protocols in a single call. Wit
 
 ## 17. Practitioner Rankings
 
+### Practitioners
+
+The practitioner ranking, `events/by-practitioner` and the patient timeline find a practitioner in an event the same way, by `PractitionerExtractor` (`service/PractitionerExtractor.java`). It reads the event's resource body and takes the first `Practitioner/...` reference in:
+
+1. `participant[].individual` (Encounter);
+2. `performer[]`, a Reference or one under `actor` (Observation, Consent, ServiceRequest, DiagnosticReport, Procedure, MedicationDispense, Immunization);
+3. `requester` (MedicationRequest, ServiceRequest);
+4. `asserter`, then `recorder` (Condition, AllergyIntolerance, Procedure);
+5. `author`, an array or a single Reference (Composition, CarePlan).
+
+The ranking and `events/by-practitioner` read the events of those resource types only: Encounter, Observation, Condition, AllergyIntolerance, Consent, ServiceRequest, MedicationRequest, MedicationDispense, Procedure, DiagnosticReport, Immunization, Composition and CarePlan. A practitioner's name is the `display` next to their reference, on any of their events; with none, clients show the ID without the `Practitioner/` prefix.
+
 ### 17.1 GET `/v1/insights/practitioners/ranking`
 
 Rank practitioners by compliance rate, deviation count, or event volume.
@@ -2312,6 +2350,8 @@ Rank practitioners by compliance rate, deviation count, or event volume.
     {
       "practitionerRef": "Practitioner/HLC-PRAC-2025-00005",
       "practitionerName": "Dr. Kwizera Emmanuel",
+      "facilityId": "FAC-KGL-001",
+      "facilityName": "Kicukiro Health Center",
       "complianceRate": 0.89,
       "deviationCount": 3,
       "totalPatients": 42,
@@ -2320,6 +2360,8 @@ Rank practitioners by compliance rate, deviation count, or event volume.
   ]
 }
 ```
+
+`facilityId` is the facility on the practitioner's first event, `null` when their events carry none. `facilityName` is resolved as described in [Facility names](#facility-names).
 
 ---
 
