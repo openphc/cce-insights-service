@@ -29,6 +29,12 @@ public class PractitionerRankingService {
     private final ProtocolInstanceRepository protocolInstanceRepository;
     private final ObjectMapper objectMapper;
 
+    /** The sortBy that orders practitioners by name, A to Z ("asc") or Z to A ("desc"). */
+    public static final String PRACTITIONER_NAME = "practitionerName";
+    /** Names compared case-blind, trimmed. */
+    private static final Comparator<String> NAME_ORDER = Comparator.nullsLast(
+            Comparator.comparing(String::trim, String.CASE_INSENSITIVE_ORDER));
+
     @Cacheable(value = "analytics", key = "'practitioner-rankings-' + #sortBy + '-' + #order + '-' + #limit + '-' + (#startDate ?: 'all') + '-' + (#endDate ?: 'all') + '-' + (#facilityId ?: 'all') + '-' + (#protocolDefinitionId ?: 'all')")
     public List<PractitionerRankingDto> getRankings(String sortBy, String order, int limit,
                                                      OffsetDateTime startDate, OffsetDateTime endDate,
@@ -145,6 +151,13 @@ public class PractitionerRankingService {
                     .build();
         }).collect(Collectors.toList());
 
+        // Sorted by name, every practitioner keeps their compliance rank: rank them by compliance,
+        // best first, then put the whole list in name order.
+        boolean byPractitionerName = PRACTITIONER_NAME.equals(sortBy);
+        if (byPractitionerName) {
+            sortBy = "complianceRate";
+        }
+
         // Sort. Ranked by compliance, a practitioner with no steps has no score: they follow the
         // scored ones, unranked, by name.
         boolean byCompliance = switch (sortBy != null ? sortBy : "complianceRate") {
@@ -157,25 +170,22 @@ public class PractitionerRankingService {
             default -> Comparator.comparingDouble(PractitionerRankingDto::getComplianceRate);
         };
 
-        if ("desc".equalsIgnoreCase(order)) {
+        if (byPractitionerName || "desc".equalsIgnoreCase(order)) {
             comparator = comparator.reversed();
         }
 
         Predicate<PractitionerRankingDto> rankable = dto -> !byCompliance || dto.getComplianceRate() != null;
         List<PractitionerRankingDto> scored = rankings.stream().filter(rankable).sorted(comparator).toList();
         List<PractitionerRankingDto> unscored = rankings.stream().filter(rankable.negate())
-                .sorted(Comparator.comparing((PractitionerRankingDto dto) ->
-                        dto.getPractitionerName() != null ? dto.getPractitionerName() : dto.getPractitionerRef(),
-                        String.CASE_INSENSITIVE_ORDER))
+                .sorted(Comparator.comparing(PractitionerRankingService::nameOf, NAME_ORDER))
                 .toList();
         rankings = new ArrayList<>(scored);
         rankings.addAll(unscored);
 
-        // Assign rank and limit
+        // Assign rank to every practitioner, then order by name if asked, then limit
         List<PractitionerRankingDto> ranked = new ArrayList<>();
         int rank = 1;
         for (PractitionerRankingDto dto : rankings) {
-            if (ranked.size() >= limit) break;
             ranked.add(PractitionerRankingDto.builder()
                     .rank(rankable.test(dto) ? rank++ : 0)
                     .practitionerRef(dto.getPractitionerRef())
@@ -190,7 +200,20 @@ public class PractitionerRankingService {
                     .totalEvents(dto.getTotalEvents())
                     .build());
         }
-        return ranked;
+        if (byPractitionerName) {
+            // Same names sit together, ordered by practitioner ID either way
+            Comparator<PractitionerRankingDto> names = Comparator.comparing(PractitionerRankingService::nameOf, NAME_ORDER);
+            if ("desc".equalsIgnoreCase(order)) {
+                names = names.reversed();
+            }
+            ranked.sort(names.thenComparing(PractitionerRankingDto::getPractitionerRef));
+        }
+        return new ArrayList<>(ranked.subList(0, Math.min(Math.max(limit, 0), ranked.size())));
+    }
+
+    /** The name shown for a practitioner: their name, or their reference when the events name nobody. */
+    private static String nameOf(PractitionerRankingDto dto) {
+        return dto.getPractitionerName() != null ? dto.getPractitionerName() : dto.getPractitionerRef();
     }
 
     /**
