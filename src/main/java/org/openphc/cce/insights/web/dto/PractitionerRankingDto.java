@@ -12,7 +12,8 @@ public class PractitionerRankingDto {
     private String facilityId;
     private String facilityName;
     private long totalPatients;
-    private double complianceRate;
+    /** Steps completed with no deviation / all steps of the practitioner's patients; null with no steps. */
+    private Double complianceRate;
     private long totalSteps;
     private long completedSteps;
     private long activeDeviations;

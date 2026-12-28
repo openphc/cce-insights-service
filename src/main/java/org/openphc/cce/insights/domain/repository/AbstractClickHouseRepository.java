@@ -22,7 +22,6 @@ import java.util.stream.StreamSupport;
 
 import static org.openphc.cce.insights.jooq.Tables.DEVIATIONS;
 import static org.openphc.cce.insights.jooq.Tables.INBOUND_EVENT_LOGS;
-import static org.openphc.cce.insights.jooq.Tables.MV_PATIENT_FACILITY_LATEST;
 import static org.openphc.cce.insights.jooq.Tables.PROTOCOL_DEFINITIONS;
 import static org.openphc.cce.insights.jooq.Tables.PROTOCOL_INSTANCES;
 import static org.openphc.cce.insights.jooq.Tables.STEP_INSTANCES;
@@ -288,12 +287,47 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
     }
 
     /**
+     * The events that tie a patient to a facility ID: those with a patient and a facility ID that
+     * got past RECEIVED — the same events mv_patient_facility_latest is built from.
+     */
+    private static final String FACILITY_EVENTS =
+            " FROM " + INBOUND_EVENT_LOGS.getName()
+                    + " WHERE " + INBOUND_EVENT_LOGS.SUBJECT.getName() + " != ''"
+                    + " AND " + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " != ''"
+                    + " AND " + INBOUND_EVENT_LOGS.STATUS.getName() + " != 'RECEIVED'";
+
+    /**
+     * Every (patient_id, facility_id) pair once, as a derived table aliased {@code alias}: a
+     * patient belongs to every facility ID that sent at least one of their events, at any time.
+     * A patient seen at two facility IDs counts at both, so per-facility figures can overlap; the
+     * totals are counted on their own, never summed from facilities. Read without FINAL: the
+     * pairs are the same in every version of an event row.
+     */
+    protected static Table<?> patientFacilities(String alias) {
+        return DSL.table(DSL.sql("(SELECT DISTINCT "
+                + INBOUND_EVENT_LOGS.SUBJECT.getName() + " AS patient_id, "
+                + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " AS facility_id"
+                + FACILITY_EVENTS + ") " + alias));
+    }
+
+    /**
+     * Keeps the rows whose {@code patientIdColumn} is a patient seen at {@code facilityId}, as
+     * {@link #patientFacilities} defines it; a null or empty facility ID keeps every row. A
+     * sub-select, not a join, so a patient seen at several facility IDs still counts once.
+     */
+    protected static Condition seenAtFacility(String patientIdColumn, String facilityId) {
+        if (facilityId == null || facilityId.isEmpty()) return DSL.noCondition();
+        return DSL.condition(patientIdColumn + " IN (SELECT " + INBOUND_EVENT_LOGS.SUBJECT.getName()
+                + FACILITY_EVENTS + " AND " + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?)", facilityId);
+    }
+
+    /**
      * Restricts a query aliasing protocol_instances as {@code pi} to the enrolments the compliance
      * export lists. The filters match /protocols/compliance-summary:
      * <ul>
      *   <li>enrolled_at within [startDate, endDate], as {@link #enrolledWithin};</li>
      *   <li>one protocol (null: every protocol);</li>
-     *   <li>the patients mv_patient_facility_latest puts at one facility (null or empty: every facility).</li>
+     *   <li>the patients seen at one facility ID, as {@link #seenAtFacility} (null or empty: every facility).</li>
      * </ul>
      * Every value is bound with {@code ?}.
      */
@@ -305,15 +339,7 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
                     "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
                     protocolDefinitionId.toString()));
         }
-        if (facilityId != null && !facilityId.isEmpty()) {
-            condition = condition.and(DSL.condition(
-                    "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + " IN (SELECT "
-                            + MV_PATIENT_FACILITY_LATEST.PATIENT_ID.getName() + " FROM "
-                            + MV_PATIENT_FACILITY_LATEST.getName() + " WHERE "
-                            + MV_PATIENT_FACILITY_LATEST.FACILITY_ID.getName() + " = ?)",
-                    facilityId));
-        }
-        return condition;
+        return condition.and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId));
     }
 
     /**

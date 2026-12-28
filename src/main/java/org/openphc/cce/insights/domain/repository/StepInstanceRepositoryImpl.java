@@ -16,7 +16,6 @@ import java.util.UUID;
 
 import static org.openphc.cce.insights.jooq.Tables.DEVIATIONS;
 import static org.openphc.cce.insights.jooq.Tables.INBOUND_EVENT_LOGS;
-import static org.openphc.cce.insights.jooq.Tables.MV_PATIENT_FACILITY_LATEST;
 import static org.openphc.cce.insights.jooq.Tables.PROTOCOL_INSTANCES;
 import static org.openphc.cce.insights.jooq.Tables.STEP_GROUP_INSTANCES;
 import static org.openphc.cce.insights.jooq.Tables.STEP_INSTANCES;
@@ -315,7 +314,6 @@ public class StepInstanceRepositoryImpl
     public List<Object[]> findProtocolStepMetricsByFacility(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
         var si = finalAs(STEP_INSTANCES, "si");
         var pi = protocolInstancesWithCanonical("pi");
-        var pf = MV_PATIENT_FACILITY_LATEST.as("pf");
         String status = "si." + STEP_INSTANCES.STEP_STATUS.getName();
 
         return dsl.select(
@@ -326,11 +324,9 @@ public class StepInstanceRepositoryImpl
                     DSL.field("countIf(" + status + " = 'COMPLETED')", Long.class).as("completed_steps")
                 )
                 .from(pi)
-                .join(pf).on(DSL.condition(
-                        "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
                 .leftJoin(si).on(DSL.condition(
                         "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
-                .where(DSL.field("pf.facility_id").eq(facilityId))
+                .where(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .and(enrolledWithin(startDate, endDate))
                 .groupBy(DSL.field("pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName()))
                 .fetch()
@@ -418,18 +414,15 @@ public class StepInstanceRepositoryImpl
                                                       OffsetDateTime startDate, OffsetDateTime endDate) {
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
-        var patientFacility = MV_PATIENT_FACILITY_LATEST.as("pf");
 
         return dsl.select(stepAnalyticsFields())
                 .from(stepInstances)
                 .join(protocolInstances).on(DSL.condition(
                         "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
-                .join(patientFacility).on(DSL.condition(
-                        "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
                 .where(DSL.condition(
                         "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
                         protocolDefId.toString()))
-                .and(DSL.field("pf.facility_id").eq(facilityId))
+                .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .and(enrolledWithin(startDate, endDate))
                 .groupBy(DSL.field("si." + STEP_INSTANCES.ACTION_ID.getName()))
                 .fetch()
@@ -463,18 +456,12 @@ public class StepInstanceRepositoryImpl
                 .from(groupInstances)
                 .join(protocolInstances).on(DSL.condition("g.protocol_instance_id = pi.id"))
                 .leftJoin(stepCounts).on(DSL.condition("sc.gid = g.id"));
-        var withFacility = (facilityId != null && !facilityId.isEmpty())
-                ? select.join(MV_PATIENT_FACILITY_LATEST.as("pf")).on(DSL.condition(
-                        "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
-                : select;
-        var query = withFacility
+        var query = select
                 .where(DSL.condition(
                         "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
                         protocolDefId.toString()))
-                .and(enrolledWithin(startDate, endDate));
-        if (facilityId != null && !facilityId.isEmpty()) {
-            query = query.and(DSL.field("pf.facility_id").eq(facilityId));
-        }
+                .and(enrolledWithin(startDate, endDate))
+                .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId));
         return query.fetch().map(r -> new Object[]{
                 parseUUID(r.get("group_instance_id", String.class)),
                 parseUUID(r.get("parent_group_instance_id", String.class)),
@@ -515,7 +502,7 @@ public class StepInstanceRepositoryImpl
         String pid = protocolDefinitionId != null ? protocolDefinitionId.toString() : "";
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
-        var patientFacility = MV_PATIENT_FACILITY_LATEST.as("pf");
+        var patientFacility = patientFacilities("pf");
         var deviations = finalAs(DEVIATIONS, "d");
 
         return dsl.select(
@@ -545,7 +532,7 @@ public class StepInstanceRepositoryImpl
         String pid = protocolDefinitionId != null ? protocolDefinitionId.toString() : "";
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
-        var patientFacility = MV_PATIENT_FACILITY_LATEST.as("pf");
+        var patientFacility = patientFacilities("pf");
         String actionId = "si." + STEP_INSTANCES.ACTION_ID.getName();
 
         return dsl.select(
@@ -624,7 +611,8 @@ public class StepInstanceRepositoryImpl
     }
 
     @Override
-    public List<Object[]> findStepComplianceByPatientIds(List<String> patientIds) {
+    public List<Object[]> findStepComplianceByPatientIds(List<String> patientIds,
+                                                         OffsetDateTime startDate, OffsetDateTime endDate) {
         if (patientIds == null || patientIds.isEmpty()) return List.of();
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
@@ -643,6 +631,7 @@ public class StepInstanceRepositoryImpl
                             "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
                     .leftJoin(deviations).on(DSL.condition("d.step_instance_id = si.id"))
                     .where(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()).in(chunk))
+                    .and(enrolledWithin(startDate, endDate))
                     .groupBy(DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
                     .fetch()
                     .map(r -> toComplianceRow(r, "patient_id")));
@@ -654,7 +643,7 @@ public class StepInstanceRepositoryImpl
     public List<Object[]> findAtRiskHotspotCounts(OffsetDateTime startDate, OffsetDateTime endDate) {
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
-        var patientFacility = MV_PATIENT_FACILITY_LATEST.as("pf");
+        var patientFacility = patientFacilities("pf");
         String stepStatus = "si." + STEP_INSTANCES.STEP_STATUS.getName();
         String slaStatus = "si." + STEP_INSTANCES.SLA_STATUS.getName();
         String patientId = "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName();
@@ -716,15 +705,12 @@ public class StepInstanceRepositoryImpl
     public Object[] aggregateStepMetricsByFacility(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
         var si = finalAs(STEP_INSTANCES, "si");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
-        var pf = MV_PATIENT_FACILITY_LATEST.as("pf");
 
         org.jooq.Record r = dsl.select(stepMetricsFields())
                 .from(pi)
-                .join(pf).on(DSL.condition(
-                        "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
                 .leftJoin(si).on(DSL.condition(
                         "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
-                .where(DSL.field("pf.facility_id").eq(facilityId))
+                .where(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .and(enrolledWithin(startDate, endDate))
                 .fetchOne();
         return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
@@ -735,18 +721,15 @@ public class StepInstanceRepositoryImpl
                                                               OffsetDateTime startDate, OffsetDateTime endDate) {
         var si = finalAs(STEP_INSTANCES, "si");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
-        var pf = MV_PATIENT_FACILITY_LATEST.as("pf");
 
         org.jooq.Record r = dsl.select(stepMetricsFields())
                 .from(pi)
-                .join(pf).on(DSL.condition(
-                        "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
                 .leftJoin(si).on(DSL.condition(
                         "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
                 .where(DSL.condition(
                         "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
                         protocolDefinitionId.toString()))
-                .and(DSL.field("pf.facility_id").eq(facilityId))
+                .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .and(enrolledWithin(startDate, endDate))
                 .fetchOne();
         return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
