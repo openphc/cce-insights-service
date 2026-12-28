@@ -19,8 +19,9 @@ import tools.jackson.databind.json.JsonMapper;
 class PractitionerRankingServiceTest {
 
     private final MatcherEventLogRepository matcherEventLogRepository = mock(MatcherEventLogRepository.class);
+    private final StepInstanceRepository stepInstanceRepository = mock(StepInstanceRepository.class);
     private final PractitionerRankingService service = new PractitionerRankingService(matcherEventLogRepository,
-            mock(StepInstanceRepository.class), mock(DeviationRepository.class),
+            stepInstanceRepository, mock(DeviationRepository.class),
             mock(ProtocolInstanceRepository.class), JsonMapper.builder().build());
 
     @Test
@@ -44,6 +45,28 @@ class PractitionerRankingServiceTest {
                         tuple("Practitioner/b", "Kanja Health Centre"),
                         tuple("Practitioner/c", "FAC-3"),
                         tuple("Practitioner/d", null));
+    }
+
+    @Test
+    void aPractitionerWithNoStepsHasNoScoreAndFollowsTheScoredOnesUnranked() {
+        when(matcherEventLogRepository.findPractitionerCandidateEvents(any(), any(), any())).thenReturn(List.of(
+                candidate("P-NO-STEPS", "FAC-1", "Practitioner/no-steps"),
+                candidate("P-LOW", "FAC-1", "Practitioner/low"),
+                candidate("P-HIGH", "FAC-1", "Practitioner/high")));
+        when(stepInstanceRepository.findStepComplianceByPatientIds(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"P-LOW", 10L, 2L},
+                new Object[]{"P-HIGH", 10L, 9L}));
+
+        List<PractitionerRankingDto> rankings = service.getRankings("complianceRate", "asc", 50, null, null, null, null);
+
+        // Worst first: no steps must not read as 0% and head the list
+        assertThat(rankings)
+                .extracting(PractitionerRankingDto::getPractitionerRef, PractitionerRankingDto::getRank,
+                        PractitionerRankingDto::getComplianceRate)
+                .containsExactly(
+                        tuple("Practitioner/low", 1, 20.0),
+                        tuple("Practitioner/high", 2, 90.0),
+                        tuple("Practitioner/no-steps", 0, null));
     }
 
     private static Object[] candidate(String patientId, String facilityId, String practitionerRef) {
