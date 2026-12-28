@@ -69,6 +69,39 @@ class PractitionerRankingServiceTest {
                         tuple("Practitioner/no-steps", 0, null));
     }
 
+    @Test
+    void byNameSameNamesSitTogetherAndEachKeepsItsComplianceRank() {
+        when(matcherEventLogRepository.findPractitionerCandidateEvents(any(), any(), any())).thenReturn(List.of(
+                named("P-1", "Practitioner/omar-2", "OMAR ISMAIL"),
+                named("P-2", "Practitioner/zed", "Zed Kamau"),
+                named("P-3", "Practitioner/omar-1", "Omar Ismail"),
+                named("P-4", "Practitioner/amina", "Amina Ali")));
+        // Zed best, then omar-2, then omar-1; Amina has no steps, so no rank
+        when(stepInstanceRepository.findStepComplianceByPatientIds(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"P-1", 10L, 6L},
+                new Object[]{"P-2", 10L, 9L},
+                new Object[]{"P-3", 10L, 3L}));
+
+        List<PractitionerRankingDto> aToZ = service.getRankings(
+                PractitionerRankingService.PRACTITIONER_NAME, "asc", 50, null, null, null, null);
+
+        assertThat(aToZ)
+                .extracting(PractitionerRankingDto::getPractitionerRef, PractitionerRankingDto::getRank)
+                .containsExactly(
+                        tuple("Practitioner/amina", 0),
+                        tuple("Practitioner/omar-1", 3),
+                        tuple("Practitioner/omar-2", 2),
+                        tuple("Practitioner/zed", 1));
+        // The limit applies after the name order
+        assertThat(service.getRankings(PractitionerRankingService.PRACTITIONER_NAME, "desc", 1, null, null, null, null))
+                .extracting(PractitionerRankingDto::getPractitionerRef).containsExactly("Practitioner/zed");
+    }
+
+    private static Object[] named(String patientId, String practitionerRef, String display) {
+        return new Object[]{patientId, "FAC-1", "{\"resourceType\":\"Encounter\",\"participant\":[{\"individual\":"
+                + "{\"reference\":\"" + practitionerRef + "\",\"display\":\"" + display + "\"}}]}"};
+    }
+
     private static Object[] candidate(String patientId, String facilityId, String practitionerRef) {
         return new Object[]{patientId, facilityId, "{\"resourceType\":\"Encounter\",\"participant\":[{\"individual\":"
                 + "{\"reference\":\"" + practitionerRef + "\"}}]}"};
