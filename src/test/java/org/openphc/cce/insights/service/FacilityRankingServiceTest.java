@@ -117,4 +117,36 @@ class FacilityRankingServiceTest {
 
         assertThat(service.getRankings(null, null, "complianceRate", "desc", 2, null)).hasSize(2);
     }
+
+    @Test
+    void theFullRankingListsEveryFacilityAndBreaksTiesById() {
+        when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-Z", "Same Score Z", ""},
+                new Object[]{"FID-A", "Same Score A", ""},
+                new Object[]{"FID-Q", "Quiet", ""},
+                new Object[]{"FID-P", "Quiet", ""}));
+        // Z and A are active with no steps, so both score 100%: the tie goes by ID
+        when(matcherEventLogRepository.findFacilityEventCounts(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-Z", 1L, 4L},
+                new Object[]{"FID-A", 1L, 4L}));
+
+        List<FacilityRankingDto> ranking = service.getFullRanking(null, null, "complianceRate", "desc", null);
+
+        assertThat(ranking)
+                .extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::getRank)
+                .containsExactly(tuple("FID-A", 1), tuple("FID-Z", 2), tuple("FID-P", 0), tuple("FID-Q", 0));
+    }
+
+    @Test
+    void aFacilitySaysWhenAnotherCarriesItsName() {
+        when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-1", "Kanja Health Centre", ""},
+                new Object[]{"FID-2", "KANJA HEALTH CENTRE ", ""},
+                new Object[]{"FID-3", "Embu Dispensary", ""}));
+
+        List<FacilityRankingDto> ranking = service.getFullRanking(null, null, "complianceRate", "desc", null);
+
+        assertThat(ranking).extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::isNameShared)
+                .containsExactlyInAnyOrder(tuple("FID-1", true), tuple("FID-2", true), tuple("FID-3", false));
+    }
 }

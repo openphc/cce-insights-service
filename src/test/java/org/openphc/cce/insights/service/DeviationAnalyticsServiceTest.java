@@ -31,7 +31,7 @@ class DeviationAnalyticsServiceTest {
         UUID enrollment = UUID.randomUUID();
         UUID inAVisit = UUID.randomUUID();
         UUID inNoGroup = UUID.randomUUID();
-        when(deviationRepository.findFilteredDeviations(any(), any(), any(), any(), any(), anyInt()))
+        when(deviationRepository.findFilteredDeviations(any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(List.of(
                         new Object[]{UUID.randomUUID(), "P-1", enrollment, "c|1", inAVisit, "vitals",
                                 "MISSED", null, "FAC-1", null},
@@ -43,9 +43,24 @@ class DeviationAnalyticsServiceTest {
                 .groupActionId("visit").groupName("Outpatient Visit").number(2).build();
         when(stepGroupPathService.pathsOf(List.of(protocolInstance))).thenReturn(Map.of(inAVisit, List.of(visit2)));
 
-        List<DeviationDto> deviations = service.getDeviations(null, null, null, null, null, 50);
+        List<DeviationDto> deviations = service.getDeviations(null, null, null, null, null, null, 50, 0).items();
 
         assertThat(deviations.get(0).getGroupPath()).containsExactly(visit2);
         assertThat(deviations.get(1).getGroupPath()).isEmpty();
+    }
+
+    @Test
+    void getDeviations_passesThePageAndPatientFilterOnAndReturnsTheTotal() {
+        when(deviationRepository.findFilteredDeviations("MISSED", null, null, "shrp-12", null, null, 20, 40))
+                .thenReturn(List.<Object[]>of(new Object[]{UUID.randomUUID(), "KE-SHRP-123", null, "c|1", null,
+                        "triage", "MISSED", null, "FAC-1", null}));
+        when(deviationRepository.countFilteredDeviations("MISSED", null, null, "shrp-12", null, null))
+                .thenReturn(41L);
+
+        DeviationAnalyticsService.DeviationPage page =
+                service.getDeviations("MISSED", null, null, "shrp-12", null, null, 20, 40);
+
+        assertThat(page.items()).extracting(DeviationDto::getPatientId).containsExactly("KE-SHRP-123");
+        assertThat(page.total()).isEqualTo(41L);
     }
 }

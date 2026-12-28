@@ -2,6 +2,7 @@ package org.openphc.cce.insights.web.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.PatientRiskService;
+import org.openphc.cce.insights.web.OffsetPage;
 import org.openphc.cce.insights.web.dto.ApiResponse;
 import org.openphc.cce.insights.web.dto.AtRiskHotspotDto;
 import org.openphc.cce.insights.web.dto.RepeatDeviationPatientDto;
@@ -19,15 +20,28 @@ public class PatientRiskController {
 
     private final PatientRiskService patientRiskService;
 
+    /**
+     * The facilities with the most non-compliant patients, worst first. Paging only when asked:
+     * with neither a limit nor a cursor the whole list comes back as one page, as it always did.
+     * The cursor is the offset of the page's first facility, and the pagination gives the total,
+     * after the search, which matches a facility's name or ID, ignoring case.
+     */
     @GetMapping("/at-risk-hotspots")
     public ResponseEntity<ApiResponse<List<AtRiskHotspotDto>>> getAtRiskHotspots(
             @RequestParam(required = false) UUID protocolDefinitionId,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
-            @RequestParam(defaultValue = "50") int limit,
-            @RequestParam(required = false) String cursor) {
-        List<AtRiskHotspotDto> hotspots = patientRiskService.getAtRiskHotspots(startDate, endDate);
-        return ResponseEntity.ok(ApiResponse.ok(hotspots));
+            @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String search) {
+        List<AtRiskHotspotDto> found = OffsetPage.matching(
+                patientRiskService.getAtRiskHotspots(startDate, endDate), search,
+                AtRiskHotspotDto::getFacilityName, AtRiskHotspotDto::getFacilityId);
+        boolean pagingAsked = limit != null || (cursor != null && !cursor.isBlank());
+        OffsetPage<AtRiskHotspotDto> page = pagingAsked
+                ? OffsetPage.of(found, limit != null ? limit : 50, cursor)
+                : OffsetPage.whole(found);
+        return ResponseEntity.ok(ApiResponse.page(page.items(), page.pagination()));
     }
 
     @GetMapping("/repeat-deviations")
