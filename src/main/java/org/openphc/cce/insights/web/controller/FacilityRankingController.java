@@ -2,6 +2,7 @@ package org.openphc.cce.insights.web.controller;
 
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.FacilityRankingService;
+import org.openphc.cce.insights.web.OffsetPage;
 import org.openphc.cce.insights.web.dto.ApiResponse;
 import org.openphc.cce.insights.web.dto.FacilityRankingDto;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +19,11 @@ public class FacilityRankingController {
 
     private final FacilityRankingService facilityRankingService;
 
+    /**
+     * One page of the facility ranking. The cursor is the offset of the page's first facility, and
+     * the pagination gives the total, after the search. The search matches a facility's name or ID,
+     * ignoring case, and a facility keeps the rank it has in the whole ranking.
+     */
     @GetMapping("/ranking")
     public ResponseEntity<ApiResponse<List<FacilityRankingDto>>> getFacilityRanking(
             @RequestParam(required = false) UUID protocolDefinitionId,
@@ -26,9 +32,13 @@ public class FacilityRankingController {
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
             @RequestParam(defaultValue = "50") int limit,
-            @RequestParam(required = false) String cursor) {
-        List<FacilityRankingDto> rankings = facilityRankingService.getRankings(
-                startDate, endDate, rankBy, order, limit, protocolDefinitionId);
-        return ResponseEntity.ok(ApiResponse.ok(rankings));
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) String search) {
+        List<FacilityRankingDto> ranking = facilityRankingService.getFullRanking(
+                startDate, endDate, rankBy, order, protocolDefinitionId);
+        List<FacilityRankingDto> found = OffsetPage.matching(ranking, search,
+                FacilityRankingDto::getFacilityName, FacilityRankingDto::getFacilityId);
+        OffsetPage<FacilityRankingDto> page = OffsetPage.of(found, limit, cursor);
+        return ResponseEntity.ok(ApiResponse.page(page.items(), page.pagination()));
     }
 }
