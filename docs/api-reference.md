@@ -614,9 +614,14 @@ List deviations with filtering, sorting, and pagination.
 | `protocolDefinitionId` | UUID | — | Filter by protocol |
 | `startDate` | ISO 8601 | — | Deviation detected after |
 | `endDate` | ISO 8601 | — | Deviation detected before |
-| `sort` | String | `detected_at:desc` | Sort field and direction |
-| `limit` | Integer | `50` | Page size (max 200) |
-| `cursor` | String | — | Pagination cursor |
+| `patientId` | String | — | Part of the patient ID, case ignored |
+| `limit` | Integer | `50` | Page size |
+| `cursor` | String | — | Offset of the page's first deviation, as `nextCursor` gives it; none for the first page |
+
+Deviations come newest occurrence first; the deviation ID breaks ties, so walking the pages returns each
+deviation once. `pagination.total` is how many deviations the filters match, for a "page X of Y" display.
+Each patient's facility is their latest one (`mv_patient_facility_latest`, read with `FINAL` when
+`CLICKHOUSE_USE_FINAL` is on, so a patient who moved shows once).
 
 **Response: `200 OK`**
 
@@ -637,8 +642,9 @@ List deviations with filtering, sorting, and pagination.
   ],
   "pagination": {
     "limit": 50,
-    "nextCursor": "eyJpZCI6NDU2fQ==",
-    "hasMore": false
+    "nextCursor": "50",
+    "hasMore": true,
+    "total": 4132
   }
 }
 ```
@@ -1531,8 +1537,13 @@ Facility leaderboard ranked by compliance rate, deviation count, or event volume
 | `order` | String | `desc` | `asc` (worst first) or `desc` (best first) |
 | `startDate` | ISO 8601 | — | Date range start |
 | `endDate` | ISO 8601 | — | Date range end |
-| `limit` | Integer | `50` | Page size (max 200) |
-| `cursor` | String | — | Pagination cursor |
+| `limit` | Integer | `50` | Page size (at least 1) |
+| `cursor` | String | — | The offset of the page's first facility, as the previous page's `nextCursor` gave it; none for the first page. One that isn't a whole number starts at the top |
+| `search` | String | — | Only facilities whose name or ID contains it, ignoring case. Each keeps the rank it has in the whole ranking |
+
+The service ranks every known facility (active ones by `rankBy`, then inactive ones, unranked, by name; ties by `facilityId`), caches that list, and serves the page asked for, so pages never overlap or skip a facility. `pagination.total` is how many facilities the list holds after the search, for "page X of Y".
+
+`nameShared` is `true` when another facility carries the same name (trimmed, case ignored), over every known facility, so a client can show the ID beside the name; one page alone can't tell.
 
 **Response: `200 OK`**
 
@@ -1542,6 +1553,7 @@ Facility leaderboard ranked by compliance rate, deviation count, or event volume
     {
       "rank": 1,
       "facilityId": "0015",
+      "nameShared": false,
       "totalEnrollments": 89,
       "complianceRate": 0.82,
       "activeDeviations": 5,
@@ -1567,7 +1579,8 @@ Facility leaderboard ranked by compliance rate, deviation count, or event volume
   "pagination": {
     "limit": 50,
     "nextCursor": null,
-    "hasMore": false
+    "hasMore": false,
+    "total": 3
   }
 }
 ```
@@ -1731,17 +1744,18 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
 
 **Required Scope:** `dashboard:read`
 
-**Query Parameters** — accepted by the controller but **not currently applied**: `PatientRiskService.getAtRiskHotspots()` computes an unfiltered, un-paginated, system-wide result regardless of these values. Fix or remove before relying on them.
+**Query Parameters:**
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `protocolDefinitionId` | UUID | — | *(accepted, not applied)* |
-| `startDate` | ISO 8601 | — | *(accepted, not applied)* |
-| `endDate` | ISO 8601 | — | *(accepted, not applied)* |
-| `limit` | Integer | `50` | *(accepted, not applied)* |
-| `cursor` | String | — | *(accepted, not applied)* |
+| `startDate` | ISO 8601 | — | Date range start |
+| `endDate` | ISO 8601 | — | Date range end |
+| `limit` | Integer | — | Page size (at least 1). Paging only when asked: with neither `limit` nor `cursor` the whole list comes back as one page |
+| `cursor` | String | — | The offset of the page's first facility, as the previous page's `nextCursor` gave it. With no `limit`, pages of 50 |
+| `search` | String | — | Only facilities whose name or ID contains it, ignoring case |
 
-**Response: `200 OK`** — a plain array, one row per facility that has at least one tracked patient. No `pagination` wrapper.
+**Response: `200 OK`** — one row per facility that has at least one tracked patient, worst first: the most patients at risk or non-compliant, then the lowest on-track percentage, then `facilityId`. `pagination.total` is how many facilities the list holds after the search. `nameShared` is as in the facility ranking (§9.1).
 
 ```json
 {
@@ -1750,6 +1764,7 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
       "facilityId": "0008",
       "facilityName": "Kaliganj UHC",
       "districtName": "Embu County",
+      "nameShared": false,
       "totalPatients": 62,
       "onTrack": { "count": 18, "percentage": 29.0 },
       "atRisk": { "count": 24, "percentage": 38.7 },
@@ -1764,7 +1779,8 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
       "atRisk": { "count": 38, "percentage": 24.4 },
       "nonCompliant": { "count": 23, "percentage": 14.7 }
     }
-  ]
+  ],
+  "pagination": { "limit": 2, "nextCursor": "2", "hasMore": true, "total": 41 }
 }
 ```
 

@@ -20,12 +20,21 @@ public class DeviationAnalyticsService {
     private final ProtocolInstanceRepository protocolInstanceRepository;
     private final StepGroupPathService stepGroupPathService;
 
-    public List<DeviationDto> getDeviations(String deviationType, String facilityId,
-                                             UUID protocolDefinitionId,
-                                             OffsetDateTime startDate, OffsetDateTime endDate,
-                                             int limit) {
+    /** One page of deviations and the total the filters match. */
+    public record DeviationPage(List<DeviationDto> items, long total) {}
+
+    /**
+     * One page of the deviations list, newest occurrence first, and how many deviations match.
+     * {@code patientId} matches part of the patient ID, case ignored; blank filters match every row.
+     */
+    public DeviationPage getDeviations(String deviationType, String facilityId,
+                                       UUID protocolDefinitionId, String patientId,
+                                       OffsetDateTime startDate, OffsetDateTime endDate,
+                                       int limit, int offset) {
         List<Object[]> rows = deviationRepository.findFilteredDeviations(
-                deviationType, facilityId, protocolDefinitionId, startDate, endDate, limit);
+                deviationType, facilityId, protocolDefinitionId, patientId, startDate, endDate, limit, offset);
+        long total = deviationRepository.countFilteredDeviations(
+                deviationType, facilityId, protocolDefinitionId, patientId, startDate, endDate);
         List<DeviationDto> deviations = rows.stream().map(row -> DeviationDto.builder()
                 .deviationId(uuidOf(row[0]))
                 .patientId((String) row[1])
@@ -45,7 +54,7 @@ public class DeviationAnalyticsService {
         Map<UUID, List<GroupPathEntryDto>> groupPaths = protocolInstanceIds.isEmpty() ? Map.of()
                 : stepGroupPathService.pathsOf(protocolInstanceRepository.findAllById(protocolInstanceIds));
         deviations.forEach(d -> d.setGroupPath(StepGroupPathService.pathOf(groupPaths, d.getStepInstanceId())));
-        return deviations;
+        return new DeviationPage(deviations, total);
     }
 
     @Cacheable(value = "analytics", key = "'dev-trends-' + #interval + '-' + #facilityId + '-' + #startDate + '-' + #endDate")
