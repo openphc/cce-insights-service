@@ -41,7 +41,8 @@ class StepInstanceRepositoryImplTest {
                 .contains("pi.enrolled_at >= parseDateTime64BestEffort(?)")
                 .contains("pi.enrolled_at <= parseDateTime64BestEffort(?)")
                 .contains("pi.protocol_definition_id = toUUID(?)")
-                .contains("pi.patient_id IN (SELECT patient_id FROM mv_patient_facility_latest WHERE facility_id = ?)"));
+                .contains("pi.patient_id IN (SELECT subject FROM inbound_event_logs WHERE subject != '' AND facility_id != ''"
+                        + " AND status != 'RECEIVED' AND facility_id = ?)"));
         assertThat(bindings.get(0)).containsExactly(start.toString(), end.toString(), protocol.toString(), "FAC-1");
     }
 
@@ -66,6 +67,6 @@ class StepInstanceRepositoryImplTest {
 
         assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
                 .doesNotContain("protocol_definition_id = toUUID")
-                .doesNotContain("mv_patient_facility_latest"));
+                .doesNotContain("inbound_event_logs"));
     }
 }

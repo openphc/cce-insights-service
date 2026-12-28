@@ -52,9 +52,11 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
      * Step compliance (total/completed) grouped by patient_id, for a specific set of patients.
      * Used by PractitionerRankingService to roll patient-level compliance up to a practitioner
      * once the practitioner-to-patient mapping is resolved in Java (see PractitionerExtractor)
-     * rather than via the unpopulated inbound_event_logs.practitioner_ref column.
+     * rather than via the unpopulated inbound_event_logs.practitioner_ref column. Only the steps of
+     * enrolments within [startDate, endDate] count, as for a facility; a null bound is open.
      */
-    List<Object[]> findStepComplianceByPatientIds(List<String> patientIds);
+    List<Object[]> findStepComplianceByPatientIds(List<String> patientIds,
+                                                  OffsetDateTime startDate, OffsetDateTime endDate);
 
     /**
      * The steps of the enrolments the compliance export lists (see

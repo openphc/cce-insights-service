@@ -310,10 +310,10 @@ Reason an event was rejected (stored on `inbound_event.rejection_reason`).
 ### 3.1 Compliance Rate
 
 ```
-compliance_rate = completed_steps / total_steps
+compliance_rate = compliant_steps / total_steps
 ```
 
-Where `completed_steps` counts `step_status = 'COMPLETED'` (whatever the `sla_status`; 1.x also counted `SKIPPED`, which no longer exists). `total_steps` counts all step instances for the protocol instance.
+Where `compliant_steps` counts steps with `step_status = 'COMPLETED'` and no deviation (not overdue, missed or out of order; 1.x also counted `SKIPPED`, which no longer exists). `total_steps` counts all step instances. The UI calls this **step compliance**. With no steps there is no rate (`null`), not 0% or 100%.
 
 ### 3.1a Deviation Occurrence Date
 
@@ -424,14 +424,16 @@ Supported intervals: `daily`, `weekly`, `monthly`.
 ### 3.9 Facility Ranking Formulas
 
 ```
-compliance_rate = (completed_steps + skipped_steps) / total_steps per facility
+patients at a facility = every patient with an event carrying the facility ID
+    (a patient seen under two IDs counts under both)
 
-active_deviations = COUNT(deviations) detected within last 30 days at facility
-
-total_events = COUNT(DISTINCT event_log.id) at facility
+total_enrollments = COUNT(DISTINCT protocol_instance.id) of those patients, enrolled in range
+compliance_rate   = compliant_steps / total_steps of those enrolments, as in 3.1; null with no steps
+active_deviations = COUNT(DISTINCT deviation.id) on those enrolments
+total_events      = COUNT(DISTINCT inbound_event_log.id) carrying the facility ID, duplicates left out
 ```
 
-Facility-level compliance is computed from `step_instance` aggregations (not per-protocol-instance averages). The `findStepComplianceByFacility()` query groups by `facility_id` and returns `totalSteps` and `completedSteps` (`step_status = COMPLETED`; 2.0.0 has no SKIPPED).
+Facility-level compliance is computed from `step_instance` aggregations (not per-protocol-instance averages). The `findStepComplianceByFacility()` query groups by facility and returns `totalSteps` and `completedSteps` (completed with no deviation). Facilities with no score are ranked after the scored ones.
 
 Ranking options (`rankBy` parameter):
 | Value | Sort Expression |
@@ -487,7 +489,7 @@ non_compliant  = patient has at least one 'MISSED' step_instance
 percentage = category_count / total_patients_at_facility * 100
 ```
 
-> **Note:** Facility is derived by joining `protocol_instance` → `event_log.facility_id`.
+> **Note:** A patient counts at every facility ID that sent their events (`inbound_event_logs.facility_id`).
 
 ### 3.14 Repeat Deviation Formulas
 

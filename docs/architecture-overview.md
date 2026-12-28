@@ -195,7 +195,7 @@ dsl.select(DSL.field(STEP_INSTANCES.STATE.getName()))
 |---|---|---|
 | `protocol_definitions` | ReplacingMergeTree | Protocol metadata (name, version, URL) |
 | `protocol_instances` | ReplacingMergeTree | Patient enrollments, compliance rates, filtering |
-| `step_instances` | ReplacingMergeTree | Step `step_status` (Matcher) × `sla_status` (Step SLA), timing, completion, facility joins via `mv_patient_facility_latest` |
+| `step_instances` | ReplacingMergeTree | Step `step_status` (Matcher) × `sla_status` (Step SLA), timing, completion; joined to a facility through the patient's facilities (every facility ID that sent their events) |
 | `step_sla_state_transitions` | ReplacingMergeTree | Per-step SLA thresholds (`process_by`) — clinical occurrence date of OVERDUE / MISSED deviations, `overdueDate` / `missedDate` in protocol tracking (new in 2.0.0) |
 | `step_group_instances` | ReplacingMergeTree | Step groups (Matcher V8), such as visits: each instance of a group for a patient, shown in the patient's Protocol Journey |
 | `deviations` | ReplacingMergeTree | Deviation records, trends, counts by type (enrollment reached through `step_instances` since 2.0.0). Step deviations only: a group's deviations are left out |
@@ -204,7 +204,7 @@ dsl.select(DSL.field(STEP_INSTANCES.STATE.getName()))
 | `intelligence_deliveries` | ReplacingMergeTree | Intelligence delivery tracking, action type stats, delivery status |
 | `receiver_adaptor` | ReplacingMergeTree | Adaptor registry lookups |
 | `destination_adaptor_mapping` | ReplacingMergeTree | Destination routing configuration |
-| `mv_patient_facility_latest` | AggregatingMV | Latest facility per patient (used in step_instances joins) |
+| `mv_patient_facility_latest` | AggregatingMV | Latest facility per patient: only the facility shown on each deviation-list row. Facility counts and filters use every facility ID that sent the patient's events (see [api-reference.md](api-reference.md#which-facility-a-patient-counts-under)) |
 | `mv_practitioner_summary` | AggregatingMV | Pre-aggregated practitioner analytics |
 | `mv_facility_summary` | AggregatingMV | Pre-aggregated facility summaries |
 
@@ -552,8 +552,10 @@ FROM (
     maxIf(1, si.step_status != 'COMPLETED' AND si.sla_status = 'OVERDUE') AS has_overdue
   FROM step_instances si
   JOIN protocol_instances pi ON si.protocol_instance_id = pi.id
-  JOIN mv_patient_facility_latest pf ON pf.patient_id = pi.patient_id
-  WHERE pf.facility_id != ''
+  JOIN (SELECT DISTINCT subject AS patient_id, facility_id
+        FROM inbound_event_logs
+        WHERE subject != '' AND facility_id != '' AND status != 'RECEIVED') pf
+    ON pf.patient_id = pi.patient_id
   GROUP BY pf.facility_id, pi.patient_id
 ) AS per_patient
 GROUP BY per_patient.facility_id;
