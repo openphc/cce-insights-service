@@ -84,8 +84,6 @@ public interface MatcherEventLogRepository extends ReadOnlyRepository<MatcherEve
 
     List<Object[]> findFacilityEventCounts(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate);
 
-    List<Object[]> findActivePatientsByFacility(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate);
-
     List<Object[]> findFacilityPatientMapping();
 
     /** (facility_id, patient_id, protocol_instance_id) of the facility's enrolments with enrolled_at within [startDate, endDate]. */

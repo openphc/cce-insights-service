@@ -91,6 +91,26 @@ public class ProtocolInstanceRepositoryImpl
     }
 
     @Override
+    public List<Object[]> countEnrolmentsByFacility(UUID protocolDefinitionId,
+                                                    OffsetDateTime startDate, OffsetDateTime endDate) {
+        String pid = protocolDefinitionId != null ? protocolDefinitionId.toString() : "";
+        var pi = finalAs(PROTOCOL_INSTANCES, "pi");
+        return dsl.select(
+                    DSL.field("pf.facility_id"),
+                    DSL.field("uniqExact(pi.id)", Long.class).as("enrolments"))
+                  .from(pi)
+                  .join(patientFacilities("pf")).on(DSL.condition(
+                          "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
+                  .where(DSL.condition(
+                          "toUUIDOrNull(?) IS NULL OR pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() +
+                          " = toUUIDOrNull(?)", pid, pid))
+                  .and(enrolledWithin(startDate, endDate))
+                  .groupBy(DSL.field("pf.facility_id"))
+                  .fetch()
+                  .map(r -> new Object[]{r.get(0, String.class), r.get(1, Long.class)});
+    }
+
+    @Override
     public List<ProtocolInstance> findByPatientId(String patientId) {
         var pi = protocolInstancesWithCanonical("pi");
         return dsl.select(DSL.asterisk())
