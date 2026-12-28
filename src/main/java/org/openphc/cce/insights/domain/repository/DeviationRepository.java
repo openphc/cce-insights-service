@@ -15,9 +15,16 @@ public interface DeviationRepository extends ReadOnlyRepository<Deviation, UUID>
 
     Page<Deviation> findByDeviationType(DeviationType type, Pageable pageable);
 
+    /** One page of the deviations list, newest occurrence first; blank filters match every row. */
     List<Object[]> findFilteredDeviations(String deviationType, String facilityId,
-                                          UUID protocolDefinitionId,
-                                          OffsetDateTime startDate, OffsetDateTime endDate, int lim);
+                                          UUID protocolDefinitionId, String patientId,
+                                          OffsetDateTime startDate, OffsetDateTime endDate,
+                                          int lim, int offset);
+
+    /** How many deviations the same filters match: the list's total. */
+    long countFilteredDeviations(String deviationType, String facilityId,
+                                 UUID protocolDefinitionId, String patientId,
+                                 OffsetDateTime startDate, OffsetDateTime endDate);
 
     List<Object[]> findDeviationTrends(String interval, OffsetDateTime startDate,
                                        OffsetDateTime endDate, String facilityId, String actionId);
