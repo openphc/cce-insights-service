@@ -20,10 +20,29 @@ public class FacilityRankingService {
     private final DeviationRepository deviationRepository;
     private final StepInstanceRepository stepInstanceRepository;
 
+    /** The first {@code limit} facilities of {@link #getFullRanking}, as the dashboard's top and bottom lists use them. */
     @Cacheable(value = "analytics", key = "'rankings-' + #sortBy + '-' + #order + '-' + #limit + '-' + #startDate + '-' + #endDate + '-' + (#protocolDefinitionId ?: 'all')")
     public List<FacilityRankingDto> getRankings(OffsetDateTime startDate, OffsetDateTime endDate,
                                                  String sortBy, String order, int limit,
                                                  java.util.UUID protocolDefinitionId) {
+        List<FacilityRankingDto> ranked = rank(startDate, endDate, sortBy, order, protocolDefinitionId);
+        return new ArrayList<>(ranked.subList(0, Math.min(Math.max(limit, 0), ranked.size())));
+    }
+
+    /**
+     * Every known facility, ranked: the active ones by the requested measure, then the inactive
+     * ones, unranked, by name. The facility ranking endpoint pages and searches this list, so a
+     * facility keeps its rank whatever page or search it is shown on.
+     */
+    @Cacheable(value = "analytics", key = "'rankings-full-' + #sortBy + '-' + #order + '-' + #startDate + '-' + #endDate + '-' + (#protocolDefinitionId ?: 'all')")
+    public List<FacilityRankingDto> getFullRanking(OffsetDateTime startDate, OffsetDateTime endDate,
+                                                   String sortBy, String order,
+                                                   java.util.UUID protocolDefinitionId) {
+        return rank(startDate, endDate, sortBy, order, protocolDefinitionId);
+    }
+
+    private List<FacilityRankingDto> rank(OffsetDateTime startDate, OffsetDateTime endDate,
+                                          String sortBy, String order, java.util.UUID protocolDefinitionId) {
         List<Object[]> facilityEvents = matcherEventLogRepository.findFacilityEventCounts(
                 protocolDefinitionId, startDate, endDate);
 
@@ -86,6 +105,9 @@ public class FacilityRankingService {
             registeredDistrictMap.put(facilityId, blankToNull((String) row[2]));
         }
 
+        // Which names more than one facility carries, over every known facility (see FacilityNames)
+        Set<String> sharedNames = FacilityNames.sharedNames(FacilityNames.byId(matcherEventLogRepository));
+
         Set<String> allFacilities = new LinkedHashSet<>();
         allFacilities.addAll(registeredNameMap.keySet());
         allFacilities.addAll(eventCountMap.keySet());
@@ -112,6 +134,7 @@ public class FacilityRankingService {
                     .facilityId(facilityId)
                     .facilityName(facilityName)
                     .districtName(registeredDistrictMap.get(facilityId))
+                    .nameShared(FacilityNames.isShared(sharedNames, facilityName))
                     .active(active)
                     .totalEvents(events)
                     .outboundEvents(outbound)
@@ -132,26 +155,25 @@ public class FacilityRankingService {
         if ("desc".equalsIgnoreCase(order)) {
             activeComparator = activeComparator.reversed();
         }
+        // Ties go by facility ID, so the order, and with it every page, is the same each time
+        activeComparator = activeComparator.thenComparing(FacilityRankingDto::getFacilityId);
         List<FacilityRankingDto> activeFacilities = rankings.stream()
                 .filter(FacilityRankingDto::isActive)
                 .sorted(activeComparator)
                 .toList();
         List<FacilityRankingDto> inactiveFacilities = rankings.stream()
                 .filter(facility -> !facility.isActive())
-                .sorted(Comparator.comparing(FacilityRankingDto::getFacilityName, String.CASE_INSENSITIVE_ORDER))
+                .sorted(Comparator.comparing(FacilityRankingDto::getFacilityName, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(FacilityRankingDto::getFacilityId))
                 .toList();
 
         int rank = 1;
         List<FacilityRankingDto> ranked = new ArrayList<>();
         for (FacilityRankingDto dto : activeFacilities) {
-            if (ranked.size() >= limit) break;
             dto.setRank(rank++);
             ranked.add(dto);
         }
-        for (FacilityRankingDto dto : inactiveFacilities) {
-            if (ranked.size() >= limit) break;
-            ranked.add(dto);
-        }
+        ranked.addAll(inactiveFacilities);
         return ranked;
     }
 

@@ -24,10 +24,24 @@ public class DeviationController {
             @RequestParam(required = false) UUID protocolDefinitionId,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
-            @RequestParam(defaultValue = "50") int limit) {
-        List<DeviationDto> deviations = deviationAnalyticsService.getDeviations(
-                deviationType, facilityId, protocolDefinitionId, startDate, endDate, limit);
-        return ResponseEntity.ok(ApiResponse.ok(deviations));
+            @RequestParam(required = false) String patientId,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(required = false) String cursor) {
+        // The cursor is the offset of the page's first deviation, as the protocol patient list's is.
+        int offset = 0;
+        if (cursor != null && !cursor.isEmpty()) {
+            try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
+        }
+        var page = deviationAnalyticsService.getDeviations(
+                deviationType, facilityId, protocolDefinitionId, patientId, startDate, endDate, limit, offset);
+        boolean hasMore = offset + page.items().size() < page.total();
+        var pagination = PaginationDto.builder()
+                .limit(limit)
+                .nextCursor(hasMore ? String.valueOf(offset + page.items().size()) : null)
+                .hasMore(hasMore)
+                .total(page.total())
+                .build();
+        return ResponseEntity.ok(ApiResponse.page(page.items(), pagination));
     }
 
     @GetMapping("/deviations/trends")
