@@ -3,6 +3,7 @@ package org.openphc.cce.insights.service;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.domain.repository.DeviationRepository;
 import org.openphc.cce.insights.domain.repository.MatcherEventLogRepository;
+import org.openphc.cce.insights.domain.repository.ProtocolInstanceRepository;
 import org.openphc.cce.insights.domain.repository.StepInstanceRepository;
 import org.openphc.cce.insights.web.dto.FacilityRankingDto;
 import org.springframework.stereotype.Service;
@@ -10,6 +11,7 @@ import org.springframework.cache.annotation.Cacheable;
 
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Service
@@ -19,6 +21,7 @@ public class FacilityRankingService {
     private final MatcherEventLogRepository matcherEventLogRepository;
     private final DeviationRepository deviationRepository;
     private final StepInstanceRepository stepInstanceRepository;
+    private final ProtocolInstanceRepository protocolInstanceRepository;
 
     /** The first {@code limit} facilities of {@link #getFullRanking}, as the dashboard's top and bottom lists use them. */
     @Cacheable(value = "analytics", key = "'rankings-' + #sortBy + '-' + #order + '-' + #limit + '-' + #startDate + '-' + #endDate + '-' + (#protocolDefinitionId ?: 'all')")
@@ -31,8 +34,14 @@ public class FacilityRankingService {
 
     /**
      * Every known facility, ranked: the active ones by the requested measure, then the inactive
-     * ones, unranked, by name. The facility ranking endpoint pages and searches this list, so a
-     * facility keeps its rank whatever page or search it is shown on.
+     * ones, unranked, by name. Ranked by compliance, an active facility with no steps has no score
+     * and follows the scored ones, unranked. The facility ranking endpoint pages and searches this
+     * list, so a facility keeps its rank whatever page or search it is shown on.
+     *
+     * <p>A facility's patients, steps and deviations are those of the enrolments, within the
+     * range, of the patients seen at its facility ID: the same enrolments its compliance page
+     * counts. A patient seen at two facility IDs counts at both. Its events are the events that
+     * carried its facility ID.
      */
     @Cacheable(value = "analytics", key = "'rankings-full-' + #sortBy + '-' + #order + '-' + #startDate + '-' + #endDate + '-' + (#protocolDefinitionId ?: 'all')")
     public List<FacilityRankingDto> getFullRanking(OffsetDateTime startDate, OffsetDateTime endDate,
@@ -53,17 +62,16 @@ public class FacilityRankingService {
         }
 
         Map<String, Long> eventCountMap = new LinkedHashMap<>();
-        Map<String, Long> activePatientMap = new LinkedHashMap<>();
+        Map<String, Long> enrolmentCountMap = new LinkedHashMap<>();
 
         for (Object[] row : facilityEvents) {
             String facilityId = (String) row[0];
             eventCountMap.put(facilityId, ((Number) row[2]).longValue());
         }
 
-        List<Object[]> activePatients = matcherEventLogRepository.findActivePatientsByFacility(
-                protocolDefinitionId, startDate, endDate);
-        for (Object[] row : activePatients) {
-            activePatientMap.put((String) row[0], ((Number) row[1]).longValue());
+        for (Object[] row : protocolInstanceRepository.countEnrolmentsByFacility(
+                protocolDefinitionId, startDate, endDate)) {
+            enrolmentCountMap.put((String) row[0], ((Number) row[1]).longValue());
         }
 
         List<Object[]> deviationRows = deviationRepository.countDeviationsByFacility(
@@ -115,17 +123,17 @@ public class FacilityRankingService {
 
         List<FacilityRankingDto> rankings = allFacilities.stream().map(facilityId -> {
             long events = eventCountMap.getOrDefault(facilityId, 0L);
-            long patients = activePatientMap.getOrDefault(facilityId, 0L);
+            long enrolments = enrolmentCountMap.getOrDefault(facilityId, 0L);
             long deviations = deviationCountMap.getOrDefault(facilityId, 0L);
             long totalSteps = totalStepsMap.getOrDefault(facilityId, 0L);
             long completedSteps = completedStepsMap.getOrDefault(facilityId, 0L);
             long outbound = outboundEventsMap.getOrDefault(facilityId, 0L);
             long inbound = inboundEventsMap.getOrDefault(facilityId, 0L);
             boolean active = eventCountMap.containsKey(facilityId) || totalStepsMap.containsKey(facilityId);
-            Double complianceRate = !active ? null
-                    : totalSteps > 0
+            // Step completion: completed steps / steps. No steps, no score — not 100%.
+            Double complianceRate = totalSteps > 0
                     ? Math.round((double) completedSteps / totalSteps * 1000.0) / 10.0
-                    : 100.0;
+                    : null;
             String facilityName = registeredNameMap.get(facilityId) != null
                     ? registeredNameMap.get(facilityId)
                     : facilityNameMap.getOrDefault(facilityId, facilityId);
@@ -139,14 +147,19 @@ public class FacilityRankingService {
                     .totalEvents(events)
                     .outboundEvents(outbound)
                     .inboundEvents(inbound)
-                    .totalEnrollments(patients)
+                    .totalEnrollments(enrolments)
                     .activeDeviations(deviations)
                     .complianceRate(complianceRate)
                     .build();
         }).collect(Collectors.toList());
 
         // Active facilities are ranked by the requested measure; inactive ones have nothing to
-        // rank on, so they follow, unranked, in name order.
+        // rank on, so they follow, unranked, in name order. Ranked by compliance, so do the active
+        // ones with no score.
+        boolean byCompliance = switch (sortBy != null ? sortBy : "complianceRate") {
+            case "deviationCount", "eventVolume", "totalEvents" -> false;
+            default -> true;
+        };
         Comparator<FacilityRankingDto> activeComparator = switch (sortBy != null ? sortBy : "complianceRate") {
             case "deviationCount" -> Comparator.comparingLong(FacilityRankingDto::getActiveDeviations);
             case "eventVolume", "totalEvents" -> Comparator.comparingLong(FacilityRankingDto::getTotalEvents);
@@ -157,23 +170,27 @@ public class FacilityRankingService {
         }
         // Ties go by facility ID, so the order, and with it every page, is the same each time
         activeComparator = activeComparator.thenComparing(FacilityRankingDto::getFacilityId);
-        List<FacilityRankingDto> activeFacilities = rankings.stream()
-                .filter(FacilityRankingDto::isActive)
+        Comparator<FacilityRankingDto> byName = Comparator
+                .comparing(FacilityRankingDto::getFacilityName, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(FacilityRankingDto::getFacilityId);
+        Predicate<FacilityRankingDto> rankable =
+                facility -> facility.isActive() && (!byCompliance || facility.getComplianceRate() != null);
+        List<FacilityRankingDto> rankedFacilities = rankings.stream()
+                .filter(rankable)
                 .sorted(activeComparator)
                 .toList();
-        List<FacilityRankingDto> inactiveFacilities = rankings.stream()
-                .filter(facility -> !facility.isActive())
-                .sorted(Comparator.comparing(FacilityRankingDto::getFacilityName, String.CASE_INSENSITIVE_ORDER)
-                        .thenComparing(FacilityRankingDto::getFacilityId))
+        List<FacilityRankingDto> unrankedFacilities = rankings.stream()
+                .filter(rankable.negate())
+                .sorted(Comparator.comparing((FacilityRankingDto facility) -> !facility.isActive()).thenComparing(byName))
                 .toList();
 
         int rank = 1;
         List<FacilityRankingDto> ranked = new ArrayList<>();
-        for (FacilityRankingDto dto : activeFacilities) {
+        for (FacilityRankingDto dto : rankedFacilities) {
             dto.setRank(rank++);
             ranked.add(dto);
         }
-        ranked.addAll(inactiveFacilities);
+        ranked.addAll(unrankedFacilities);
         return ranked;
     }
 

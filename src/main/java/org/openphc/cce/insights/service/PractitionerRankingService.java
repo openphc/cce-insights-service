@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 @Slf4j
@@ -91,10 +92,12 @@ public class PractitionerRankingService {
             allPatientIds.addAll(e.getValue());
         }
 
-        // Step compliance per patient, then rolled up to every practitioner that patient maps to
+        // Step compliance per patient — the steps of their enrolments within the range, as a
+        // facility counts them — then rolled up to every practitioner that patient maps to
         // (a patient can see more than one practitioner across different events).
         Map<String, long[]> complianceByPatient = new HashMap<>(); // patientId -> [total, completed]
-        for (Object[] row : stepInstanceRepository.findStepComplianceByPatientIds(new ArrayList<>(allPatientIds))) {
+        for (Object[] row : stepInstanceRepository.findStepComplianceByPatientIds(
+                new ArrayList<>(allPatientIds), startDate, endDate)) {
             complianceByPatient.put((String) row[0],
                     new long[]{((Number) row[1]).longValue(), ((Number) row[2]).longValue()});
         }
@@ -123,9 +126,10 @@ public class PractitionerRankingService {
         List<PractitionerRankingDto> rankings = displayMap.keySet().stream().map(ref -> {
             long totalSteps = totalStepsMap.getOrDefault(ref, 0L);
             long completedSteps = completedStepsMap.getOrDefault(ref, 0L);
-            double complianceRate = totalSteps > 0
+            // No steps, no score — not 0%
+            Double complianceRate = totalSteps > 0
                     ? Math.round((double) completedSteps / totalSteps * 1000.0) / 10.0
-                    : 0.0;
+                    : null;
 
             return PractitionerRankingDto.builder()
                     .practitionerRef(ref)
@@ -141,9 +145,13 @@ public class PractitionerRankingService {
                     .build();
         }).collect(Collectors.toList());
 
-        // Sort
+        // Sort. Ranked by compliance, a practitioner with no steps has no score: they follow the
+        // scored ones, unranked, by name.
+        boolean byCompliance = switch (sortBy != null ? sortBy : "complianceRate") {
+            case "totalPatients", "totalEvents" -> false;
+            default -> true;
+        };
         Comparator<PractitionerRankingDto> comparator = switch (sortBy != null ? sortBy : "complianceRate") {
-            case "complianceRate" -> Comparator.comparingDouble(PractitionerRankingDto::getComplianceRate);
             case "totalPatients" -> Comparator.comparingLong(PractitionerRankingDto::getTotalPatients);
             case "totalEvents" -> Comparator.comparingLong(PractitionerRankingDto::getTotalEvents);
             default -> Comparator.comparingDouble(PractitionerRankingDto::getComplianceRate);
@@ -153,15 +161,23 @@ public class PractitionerRankingService {
             comparator = comparator.reversed();
         }
 
-        rankings.sort(comparator);
+        Predicate<PractitionerRankingDto> rankable = dto -> !byCompliance || dto.getComplianceRate() != null;
+        List<PractitionerRankingDto> scored = rankings.stream().filter(rankable).sorted(comparator).toList();
+        List<PractitionerRankingDto> unscored = rankings.stream().filter(rankable.negate())
+                .sorted(Comparator.comparing((PractitionerRankingDto dto) ->
+                        dto.getPractitionerName() != null ? dto.getPractitionerName() : dto.getPractitionerRef(),
+                        String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        rankings = new ArrayList<>(scored);
+        rankings.addAll(unscored);
 
         // Assign rank and limit
         List<PractitionerRankingDto> ranked = new ArrayList<>();
         int rank = 1;
         for (PractitionerRankingDto dto : rankings) {
-            if (rank > limit) break;
+            if (ranked.size() >= limit) break;
             ranked.add(PractitionerRankingDto.builder()
-                    .rank(rank++)
+                    .rank(rankable.test(dto) ? rank++ : 0)
                     .practitionerRef(dto.getPractitionerRef())
                     .practitionerName(dto.getPractitionerName())
                     .facilityId(dto.getFacilityId())

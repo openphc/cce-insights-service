@@ -26,8 +26,10 @@ public class DashboardComplianceSummaryDto {
     public static class FacilityComplianceDto {
         /** Every known facility: the facility table plus any facility seen only in events. */
         private long trackedFacilities;
-        /** Facilities with events or protocol steps in the period; the compliance bands count only these. */
+        /** Facilities with events or protocol steps in the period. */
         private long activeFacilities;
+        /** Active facilities with steps to score; the compliance bands count only these. */
+        private long scoredFacilities;
         private long above90;
         private long between75And90;
         private long below75;
@@ -37,6 +39,8 @@ public class DashboardComplianceSummaryDto {
     @Builder
     public static class PractitionerComplianceDto {
         private long trackedPractitioners;
+        /** Practitioners with steps to score; the compliance bands count only these. */
+        private long scoredPractitioners;
         private long above90;
         private long between75And90;
         private long below75;

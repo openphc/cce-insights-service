@@ -16,6 +16,13 @@ public interface ProtocolInstanceRepository extends ReadOnlyRepository<ProtocolI
     /** Distinct patients with an enrolment whose clinical enrolled_at falls within [startDate, endDate]. */
     long countDistinctPatientsEnrolledWithin(OffsetDateTime startDate, OffsetDateTime endDate);
 
+    /**
+     * Enrolments per facility ID, as [facilityId, enrolments]: those enrolled within
+     * [startDate, endDate] whose patient was seen at the facility ID, the same enrolments the
+     * facility's steps and its compliance page count. A null protocol counts every protocol.
+     */
+    List<Object[]> countEnrolmentsByFacility(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate);
+
     List<ProtocolInstance> findByPatientId(String patientId);
 
     List<ProtocolInstance> findByProtocolDefinitionId(UUID protocolDefinitionId);
