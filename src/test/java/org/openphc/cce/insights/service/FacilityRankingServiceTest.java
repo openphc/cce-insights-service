@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.openphc.cce.insights.domain.repository.DeviationRepository;
 import org.openphc.cce.insights.domain.repository.MatcherEventLogRepository;
+import org.openphc.cce.insights.domain.repository.ProtocolInstanceRepository;
 import org.openphc.cce.insights.domain.repository.StepInstanceRepository;
 import org.openphc.cce.insights.web.dto.FacilityRankingDto;
 
@@ -20,14 +21,15 @@ class FacilityRankingServiceTest {
     private final MatcherEventLogRepository matcherEventLogRepository = mock(MatcherEventLogRepository.class);
     private final DeviationRepository deviationRepository = mock(DeviationRepository.class);
     private final StepInstanceRepository stepInstanceRepository = mock(StepInstanceRepository.class);
-    private final FacilityRankingService service =
-            new FacilityRankingService(matcherEventLogRepository, deviationRepository, stepInstanceRepository);
+    private final ProtocolInstanceRepository protocolInstanceRepository = mock(ProtocolInstanceRepository.class);
+    private final FacilityRankingService service = new FacilityRankingService(
+            matcherEventLogRepository, deviationRepository, stepInstanceRepository, protocolInstanceRepository);
 
     @BeforeEach
     void noActivityByDefault() {
         when(matcherEventLogRepository.findFacilityEventCounts(any(), any(), any())).thenReturn(List.of());
         when(matcherEventLogRepository.findFacilityNames()).thenReturn(List.of());
-        when(matcherEventLogRepository.findActivePatientsByFacility(any(), any(), any())).thenReturn(List.of());
+        when(protocolInstanceRepository.countEnrolmentsByFacility(any(), any(), any())).thenReturn(List.of());
         when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.of());
         when(deviationRepository.countDeviationsByFacility(any(), any(), any())).thenReturn(List.of());
         when(stepInstanceRepository.findStepComplianceByFacility(any(), any(), any())).thenReturn(List.of());
@@ -125,10 +127,10 @@ class FacilityRankingServiceTest {
                 new Object[]{"FID-A", "Same Score A", ""},
                 new Object[]{"FID-Q", "Quiet", ""},
                 new Object[]{"FID-P", "Quiet", ""}));
-        // Z and A are active with no steps, so both score 100%: the tie goes by ID
-        when(matcherEventLogRepository.findFacilityEventCounts(any(), any(), any())).thenReturn(List.<Object[]>of(
-                new Object[]{"FID-Z", 1L, 4L},
-                new Object[]{"FID-A", 1L, 4L}));
+        // Z and A score the same: the tie goes by ID
+        when(stepInstanceRepository.findStepComplianceByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-Z", 4L, 2L},
+                new Object[]{"FID-A", 4L, 2L}));
 
         List<FacilityRankingDto> ranking = service.getFullRanking(null, null, "complianceRate", "desc", null);
 
@@ -148,5 +150,63 @@ class FacilityRankingServiceTest {
 
         assertThat(ranking).extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::isNameShared)
                 .containsExactlyInAnyOrder(tuple("FID-1", true), tuple("FID-2", true), tuple("FID-3", false));
+    }
+
+    @Test
+    void anActiveFacilityWithNoStepsHasNoScoreAndFollowsTheScoredOnesUnranked() {
+        when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-EVENTS-ONLY", "Events Only Dispensary", ""},
+                new Object[]{"FID-LOW", "Low Health Centre", ""},
+                new Object[]{"FID-QUIET", "Quiet Dispensary", ""}));
+        when(matcherEventLogRepository.findFacilityEventCounts(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-EVENTS-ONLY", 0L, 37L},
+                new Object[]{"FID-LOW", 1L, 5L}));
+        when(stepInstanceRepository.findStepComplianceByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-LOW", 10L, 1L}));
+
+        // Best first: a facility with events but no steps must not top the list at 100%
+        List<FacilityRankingDto> ranking = service.getFullRanking(null, null, "complianceRate", "desc", null);
+
+        assertThat(ranking)
+                .extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::getRank,
+                        FacilityRankingDto::isActive, FacilityRankingDto::getComplianceRate)
+                .containsExactly(
+                        tuple("FID-LOW", 1, true, 10.0),
+                        tuple("FID-EVENTS-ONLY", 0, true, null),
+                        tuple("FID-QUIET", 0, false, null));
+    }
+
+    @Test
+    void rankedByEventsAnActiveFacilityWithNoStepsIsStillRanked() {
+        when(matcherEventLogRepository.findFacilityEventCounts(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-EVENTS-ONLY", 0L, 37L},
+                new Object[]{"FID-LOW", 1L, 5L}));
+        when(stepInstanceRepository.findStepComplianceByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-LOW", 10L, 1L}));
+
+        List<FacilityRankingDto> ranking = service.getFullRanking(null, null, "eventVolume", "desc", null);
+
+        assertThat(ranking).extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::getRank)
+                .containsExactly(tuple("FID-EVENTS-ONLY", 1), tuple("FID-LOW", 2));
+    }
+
+    @Test
+    void aFacilityCountsTheEnrolmentsOfThePatientsSeenAtItsId() {
+        // One patient seen at both IDs of a facility counts at both
+        when(protocolInstanceRepository.countEnrolmentsByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-07-115006-4", 18L},
+                new Object[]{"KE-SHRF-8EE12770", 30L}));
+        when(stepInstanceRepository.findStepComplianceByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-07-115006-4", 23L, 14L},
+                new Object[]{"KE-SHRF-8EE12770", 70L, 33L}));
+
+        List<FacilityRankingDto> ranking = service.getFullRanking(null, null, "complianceRate", "desc", null);
+
+        assertThat(ranking)
+                .extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::getTotalEnrollments,
+                        FacilityRankingDto::getComplianceRate)
+                .containsExactly(
+                        tuple("FID-07-115006-4", 18L, 60.9),
+                        tuple("KE-SHRF-8EE12770", 30L, 47.1));
     }
 }

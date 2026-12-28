@@ -43,7 +43,7 @@ class IdListChunkingTest {
                 Arguments.of("deviations findByProtocolInstanceIdIn", (Consumer<List<UUID>>) deviations::findByProtocolInstanceIdIn),
                 Arguments.of("countDeviationsByProtocolInstanceIdIn", (Consumer<List<UUID>>) deviations::countDeviationsByProtocolInstanceIdIn),
                 Arguments.of("findStepComplianceByPatientIds", (Consumer<List<UUID>>) ids ->
-                        steps.findStepComplianceByPatientIds(ids.stream().map(UUID::toString).toList())),
+                        steps.findStepComplianceByPatientIds(ids.stream().map(UUID::toString).toList(), null, null)),
                 Arguments.of("findByMatcherEventIds", (Consumer<List<UUID>>) events::findByMatcherEventIds),
                 Arguments.of("steps findByProtocolInstanceIdIn", (Consumer<List<UUID>>) steps::findByProtocolInstanceIdIn));
     }

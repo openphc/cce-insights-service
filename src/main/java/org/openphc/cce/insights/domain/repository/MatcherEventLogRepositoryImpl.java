@@ -496,13 +496,16 @@ public class MatcherEventLogRepositoryImpl
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()),
                     DSL.field("uniqExact(pi.id)", Long.class).as("total_enrollments"),
-                    DSL.field("count()", Long.class).as("total_events"))
+                    // Each event once, however many enrolments its patient has, and no duplicates:
+                    // the same events the event volume page counts for the facility
+                    DSL.field("uniqExact(iel." + INBOUND_EVENT_LOGS.ID.getName() + ")", Long.class).as("total_events"))
                   .from(cel)
                   .join(iel).on(sameEvent())
                   .leftJoin(pi).on(DSL.condition(
                           "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() +
                           " = iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()))
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()).ne(""))
+                  .and(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.condition(
                           "toUUIDOrNull(?) IS NULL OR pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() +
                           " = toUUIDOrNull(?)", pid, pid))
@@ -511,33 +514,6 @@ public class MatcherEventLogRepositoryImpl
                   .orderBy(DSL.field("total_events").desc())
                   .fetch()
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, Long.class), r.get(2, Long.class)});
-    }
-
-    @Override
-    public List<Object[]> findActivePatientsByFacility(UUID protocolDefId,
-                                                       OffsetDateTime startDate, OffsetDateTime endDate) {
-        String pid = protocolDefId != null ? protocolDefId.toString() : "";
-        var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
-        var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
-        var pi  = finalAs(PROTOCOL_INSTANCES, "pi");
-        return dsl.select(
-                    DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()),
-                    DSL.field("uniq(pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + ")", Long.class).as("patient_count"))
-                  .from(cel)
-                  .join(iel).on(sameEvent())
-                  .join(pi).on(DSL.condition(
-                          "pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() +
-                          " = iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()))
-                  .where(DSL.field("pi." + PROTOCOL_INSTANCES.STATUS.getName()).eq("ACTIVE"))
-                  .and(DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()).ne(""))
-                  .and(DSL.condition(
-                          "toUUIDOrNull(?) IS NULL OR pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() +
-                          " = toUUIDOrNull(?)", pid, pid))
-                  .and(eventTimeWithin("iel", startDate, endDate))
-                  .groupBy(DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()))
-                  .orderBy(DSL.field("patient_count").desc())
-                  .fetch()
-                  .map(r -> new Object[]{r.get(0, String.class), r.get(1, Long.class)});
     }
 
     @Override

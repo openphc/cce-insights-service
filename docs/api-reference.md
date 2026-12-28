@@ -620,7 +620,9 @@ List deviations with filtering, sorting, and pagination.
 
 Deviations come newest occurrence first; the deviation ID breaks ties, so walking the pages returns each
 deviation once. `pagination.total` is how many deviations the filters match, for a "page X of Y" display.
-Each patient's facility is their latest one (`mv_patient_facility_latest`, read with `FINAL` when
+`facilityId` filters by [which facility a patient counts under](#which-facility-a-patient-counts-under):
+the deviations of every patient with an event from that facility ID. Each row's `facilityId` is still
+the patient's latest facility (`mv_patient_facility_latest`, read with `FINAL` when
 `CLICKHOUSE_USE_FINAL` is on, so a patient who moved shows once).
 
 **Response: `200 OK`**
@@ -1522,9 +1524,15 @@ Wherever an endpoint returns a `facilityName` for a facility it lists (the facil
 
 Only the name is looked up this way: which facilities an endpoint lists, and its counts, come from that endpoint's own query.
 
+### Which facility a patient counts under
+
+A patient counts under every facility ID that sent at least one of their events: every `inbound_event_logs` row with that `subject` and `facility_id`, status past `RECEIVED`, at any time. A patient seen under two facility IDs counts in full under both. A source that sends one facility under two IDs (tibERbu sends some facilities under both an `FID-…` and a `KE-SHRF-…` ID) therefore shows the facility's patients under each ID, and both IDs give the same figures for the patients they share.
+
+Every facility figure follows this rule: the facility ranking and the dashboard's facility rows (§9.1, §15), the `facilityId` filter on the compliance summary, step analytics, group progress, the compliance export and the deviation endpoints, and the at-risk hotspots (§12.1). Built by `AbstractClickHouseRepository#patientFacilities()` (grouped by facility) and `#seenAtFacility()` (one facility).
+
 ### 9.1 GET `/v1/insights/facilities/ranking`
 
-Facility leaderboard ranked by compliance rate, deviation count, or event volume. Enables management oversight and targeted interventions.
+Facility leaderboard ranked by step compliance, deviation count, or event volume. Enables management oversight and targeted interventions.
 
 **Required Scope:** `dashboard:read`
 
@@ -1541,7 +1549,16 @@ Facility leaderboard ranked by compliance rate, deviation count, or event volume
 | `cursor` | String | — | The offset of the page's first facility, as the previous page's `nextCursor` gave it; none for the first page. One that isn't a whole number starts at the top |
 | `search` | String | — | Only facilities whose name or ID contains it, ignoring case. Each keeps the rank it has in the whole ranking |
 
-The service ranks every known facility (active ones by `rankBy`, then inactive ones, unranked, by name; ties by `facilityId`), caches that list, and serves the page asked for, so pages never overlap or skip a facility. `pagination.total` is how many facilities the list holds after the search, for "page X of Y".
+Each facility's figures cover the patients [counted under it](#which-facility-a-patient-counts-under), enrolled within `startDate`/`endDate`:
+
+| Field | Meaning |
+|---|---|
+| `totalEnrollments` | Protocol instances of those patients |
+| `complianceRate` | Step compliance: steps `COMPLETED` with no deviation (not overdue, missed or out of order), out of all steps of those enrolments, as a percentage. `null` when the facility has no steps: a facility with nothing to score has no score, not 100% |
+| `activeDeviations` | Distinct deviations on those enrolments |
+| `totalEvents` | Distinct events carrying the facility ID, duplicates left out |
+
+The service ranks every known facility (active ones by `rankBy`, then inactive ones, unranked, by name; ties by `facilityId`), caches that list, and serves the page asked for, so pages never overlap or skip a facility. `pagination.total` is how many facilities the list holds after the search, for "page X of Y". Ranked by `complianceRate`, an active facility with no score comes after the scored ones and before the inactive ones, unranked (`rank` 0), by name.
 
 `nameShared` is `true` when another facility carries the same name (trimmed, case ignored), over every known facility, so a client can show the ID beside the name; one page alone can't tell.
 
@@ -1755,7 +1772,7 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
 | `cursor` | String | — | The offset of the page's first facility, as the previous page's `nextCursor` gave it. With no `limit`, pages of 50 |
 | `search` | String | — | Only facilities whose name or ID contains it, ignoring case |
 
-**Response: `200 OK`** — one row per facility that has at least one tracked patient, worst first: the most patients at risk or non-compliant, then the lowest on-track percentage, then `facilityId`. `pagination.total` is how many facilities the list holds after the search. `nameShared` is as in the facility ranking (§9.1).
+**Response: `200 OK`** — one row per facility that has at least one tracked patient ([counted under every facility ID that sent their events](#which-facility-a-patient-counts-under)), worst first: the most patients at risk or non-compliant, then the lowest on-track percentage, then `facilityId`. `pagination.total` is how many facilities the list holds after the search. `nameShared` is as in the facility ranking (§9.1).
 
 ```json
 {
@@ -1797,7 +1814,7 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
 
 > **Note:** A patient's compliance category is determined across **all active protocol instances** at the facility. If a patient is enrolled in two protocols and has a `MISSED` step in one, they are classified as `non_compliant` at that facility.
 
-**Implementation note (query scaling):** this endpoint used to build its result in Java — `ProtocolInstanceRepository.findAll()` (every protocol instance in the system) followed by `StepInstanceRepository.findByProtocolInstanceIdIn(ids)`, one `?` placeholder per instance. On dev, once the instance count grew large enough, that `IN (...)` clause made ClickHouse reject the request outright at the HTTP transport layer (`Code: 62, transport error: 400`), which the generic `DataAccessException` handler turned into a misleading `503 Service unavailable — database may be down`. It's now a single aggregated query — `StepInstanceRepository#findAtRiskHotspotCounts()` — that joins `step_instances` → `protocol_instances` → `mv_patient_facility_latest` and computes per-facility `on_track`/`at_risk`/`non_compliant` counts with `countIf`/`maxIf` entirely in ClickHouse, so it scales with data volume instead of instance count in Java.
+**Implementation note (query scaling):** this endpoint used to build its result in Java — `ProtocolInstanceRepository.findAll()` (every protocol instance in the system) followed by `StepInstanceRepository.findByProtocolInstanceIdIn(ids)`, one `?` placeholder per instance. On dev, once the instance count grew large enough, that `IN (...)` clause made ClickHouse reject the request outright at the HTTP transport layer (`Code: 62, transport error: 400`), which the generic `DataAccessException` handler turned into a misleading `503 Service unavailable — database may be down`. It's now a single aggregated query — `StepInstanceRepository#findAtRiskHotspotCounts()` — that joins `step_instances` → `protocol_instances` → the patient's facilities (`patientFacilities()`) and computes per-facility `on_track`/`at_risk`/`non_compliant` counts with `countIf`/`maxIf` entirely in ClickHouse, so it scales with data volume instead of instance count in Java.
 
 ---
 
@@ -2243,7 +2260,7 @@ HIE transmission KPIs, deviation summary, and top/bottom 3 facilities by complia
 }
 ```
 
-`topFacilities`/`bottomFacilities` are each the top 3 / bottom 3 facilities by `complianceRate` — same shape as `/v1/insights/facilities/ranking` (§9.1), unscoped by protocol (`protocolDefinitionId=null`).
+`topFacilities`/`bottomFacilities` are each the top 3 / bottom 3 facilities by `complianceRate`, out of the facilities with a score (a facility with no steps is in neither) — same shape as `/v1/insights/facilities/ranking` (§9.1), unscoped by protocol (`protocolDefinitionId=null`).
 
 ### 15.2 GET `/v1/insights/dashboard/compliance-summary`
 
@@ -2264,6 +2281,7 @@ Patient/facility/practitioner/consent compliance rollups for the Dashboard's fou
     },
     "facilities": {
       "trackedFacilities": 5,
+      "scoredFacilities": 5,
       "above90": 3,
       "between75And90": 0,
       "below75": 2
@@ -2275,6 +2293,7 @@ Patient/facility/practitioner/consent compliance rollups for the Dashboard's fou
     },
     "practitioners": {
       "trackedPractitioners": 4,
+      "scoredPractitioners": 4,
       "above90": 2,
       "between75And90": 1,
       "below75": 1
@@ -2285,7 +2304,7 @@ Patient/facility/practitioner/consent compliance rollups for the Dashboard's fou
 
 `patients.compliantPatients`/`nonCompliantPatients` split on presence of any `deviation` row, same definition as everywhere else in this service (see [data-dictionary.md](data-dictionary.md) — deviation-based, not match-based).
 
-`facilities`/`practitioners` bucket every tracked facility/practitioner into `above90` (>90% compliance), `between75And90` (75–90% inclusive), or `below75` (<75%) — the three buckets are disjoint and sum to the tracked count.
+`facilities`/`practitioners` bucket every facility/practitioner with a step compliance score (§9.1, §17.1) into `above90` (>90%), `between75And90` (75–90% inclusive), or `below75` (<75%). The three buckets are disjoint and sum to `scoredFacilities`/`scoredPractitioners`. `trackedFacilities`/`trackedPractitioners` also count those with no steps, which have no score and sit in no bucket.
 
 `consent` is Tiberbu-specific (Kenya SHA outpatient protocol): a system-wide count of completed `consent-request` and `consent-verification` step instances, computed directly in ClickHouse via `StepInstanceRepository#aggregateConsentMetrics()` (`countIf(action_id = '...' AND state = 'COMPLETED')`, no join). `verificationRate = totalVerified / totalReceived * 100`, `0` when `totalReceived` is `0`. This counts step instances by `action_id` across **every** protocol in the system — a non-Kenya protocol that happens to reuse the action ids `consent-request`/`consent-verification` would be counted too; there is no protocol-scoping on this query.
 
@@ -2343,7 +2362,9 @@ The ranking and `events/by-practitioner` read the events of those resource types
 
 ### 17.1 GET `/v1/insights/practitioners/ranking`
 
-Rank practitioners by compliance rate, deviation count, or event volume.
+Rank practitioners by step compliance, deviation count, or event volume.
+
+`complianceRate` is step compliance: steps `COMPLETED` with no deviation, out of all steps of the patients the practitioner saw, for their enrolments within `startDate`/`endDate`, as a percentage. It is `null` when there are no such steps. Ranked by `complianceRate`, practitioners with no score come after the scored ones, by name, with `rank` 0.
 
 **Required Scope:** `dashboard:read`
 
