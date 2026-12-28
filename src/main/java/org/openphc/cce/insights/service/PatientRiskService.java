@@ -10,9 +10,11 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -36,6 +38,9 @@ public class PatientRiskService {
             }
         }
 
+        // Which names more than one facility carries, over every known facility (see FacilityNames)
+        Set<String> sharedNames = FacilityNames.sharedNames(facilityNameMap);
+
         // Per-facility patient risk counts, aggregated entirely in ClickHouse (see
         // StepInstanceRepository#findAtRiskHotspotCounts for why this replaced a Java-side join).
         return stepInstanceRepository.findAtRiskHotspotCounts(startDate, endDate).stream().map(row -> {
@@ -49,6 +54,7 @@ public class PatientRiskService {
                     .facilityId(facilityId)
                     .facilityName(facilityNameMap.getOrDefault(facilityId, facilityId))
                     .districtName(districtMap.get(facilityId))
+                    .nameShared(FacilityNames.isShared(sharedNames, facilityNameMap.getOrDefault(facilityId, facilityId)))
                     .totalPatients(totalPatients)
                     .onTrack(AtRiskHotspotDto.CategoryCount.builder()
                             .count(onTrack)
@@ -63,7 +69,18 @@ public class PatientRiskService {
                             .percentage(totalPatients > 0 ? Math.round((double) nonCompliant / totalPatients * 1000.0) / 10.0 : 0)
                             .build())
                     .build();
-        }).collect(Collectors.toList());
+        })
+        // Hotspots first: the most non-compliant patients (at risk or non-compliant, the count the
+        // page shows), then the lowest compliance, then by ID, so the order and every page are stable
+        .sorted(Comparator.comparingLong(PatientRiskService::nonCompliantPatients).reversed()
+                .thenComparingDouble(h -> h.getOnTrack().getPercentage())
+                .thenComparing(AtRiskHotspotDto::getFacilityId))
+        .collect(Collectors.toList());
+    }
+
+    /** A hotspot's patients who are not on track: at risk or non-compliant. */
+    private static long nonCompliantPatients(AtRiskHotspotDto hotspot) {
+        return hotspot.getAtRisk().getCount() + hotspot.getNonCompliant().getCount();
     }
 
     @Cacheable(value = "analytics", key = "'repeat-deviations-' + #minDeviations + '-' + #startDate + '-' + #endDate")

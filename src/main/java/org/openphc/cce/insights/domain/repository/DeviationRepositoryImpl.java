@@ -128,7 +128,7 @@ public class DeviationRepositoryImpl
     public List<Object[]> findDeviationCountsByFacilityGroupedByProtocol(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
         var d  = deviationsWithInstance("d");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
-        var pf = DSL.table("mv_patient_facility_latest").as("pf");
+        var pf = finalAs(DSL.table("mv_patient_facility_latest"), "pf");   // one row per patient, as the MV intends
         String zeroUuid = "toUUID('00000000-0000-0000-0000-000000000000')";
 
         return dsl.select(
@@ -168,17 +168,9 @@ public class DeviationRepositoryImpl
 
     @Override
     public List<Object[]> findFilteredDeviations(String deviationType, String facilityId,
-                                                  UUID protocolDefinitionId,
+                                                  UUID protocolDefinitionId, String patientId,
                                                   OffsetDateTime startDate, OffsetDateTime endDate,
-                                                  int lim) {
-        String dtype = str(deviationType);
-        String fid   = str(facilityId);
-        String pdid  = uuid(protocolDefinitionId);
-        var d  = deviationsWithOccurrence("d");
-        var pi = protocolInstancesWithCanonical("pi");
-        var si = finalAs(STEP_INSTANCES, "si");
-        var pf = DSL.table("mv_patient_facility_latest").as("pf");
-
+                                                  int lim, int offset) {
         return dsl.select(
                     DSL.field("d." + DEVIATIONS.ID.getName()),
                     DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()),
@@ -190,22 +182,15 @@ public class DeviationRepositoryImpl
                     DSL.field("d." + DEVIATIONS.DETECTED_AT.getName()).as(DEVIATIONS.DETECTED_AT.getName()),
                     DSL.field("pf.facility_id"),
                     DSL.field("d." + DEVIATION_OCCURRED_AT).as(DEVIATION_OCCURRED_AT))
-                  .from(d)
-                  .join(pi).on(DSL.condition(
-                          "d." + DEV_PROTOCOL_INSTANCE_ID + " = pi.id"))
-                  .join(si).on(DSL.condition(
-                          "d." + DEVIATIONS.STEP_INSTANCE_ID.getName() + " = si.id"))
-                  .leftJoin(pf).on(DSL.condition(
-                          "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()))
-                  .where(DSL.condition(
-                          "? = '' OR d." + DEVIATIONS.DEVIATION_TYPE.getName() + " = ?", dtype, dtype))
-                  .and(DSL.condition("? = '' OR pf.facility_id = ?", fid, fid))
-                  .and(DSL.condition(
-                          "toUUIDOrNull(?) IS NULL OR pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() +
-                          " = toUUIDOrNull(?)", pdid, pdid))
-                  .and(occurredWithin(startDate, endDate))
-                  .orderBy(DSL.field("d." + DEVIATION_OCCURRED_AT).desc())
+                  .from(filteredDeviationsSource())
+                  .where(filteredDeviationsCondition(deviationType, facilityId, protocolDefinitionId,
+                          patientId, startDate, endDate))
+                  // The id breaks occurred_at ties, so offset paging sees one fixed order and no
+                  // deviation shows on two pages or none.
+                  .orderBy(DSL.field("d." + DEVIATION_OCCURRED_AT).desc(),
+                           DSL.field("d." + DEVIATIONS.ID.getName()).asc())
                   .limit(lim)
+                  .offset(Math.max(offset, 0))
                   .fetch()
                   .map(r -> new Object[]{
                           r.get(0, String.class), r.get(1, String.class), r.get(2, String.class),
@@ -214,6 +199,49 @@ public class DeviationRepositoryImpl
                           recordDateTime(r, DEVIATIONS.DETECTED_AT.getName()),
                           r.get(8, String.class),
                           recordDateTime(r, DEVIATION_OCCURRED_AT)});
+    }
+
+    @Override
+    public long countFilteredDeviations(String deviationType, String facilityId,
+                                        UUID protocolDefinitionId, String patientId,
+                                        OffsetDateTime startDate, OffsetDateTime endDate) {
+        Long total = dsl.select(DSL.field("count()", Long.class))
+                .from(filteredDeviationsSource())
+                .where(filteredDeviationsCondition(deviationType, facilityId, protocolDefinitionId,
+                        patientId, startDate, endDate))
+                .fetchOne(0, Long.class);
+        return total != null ? total : 0L;
+    }
+
+    /** Deviations with their enrolment, step and the patient's latest facility: the deviations list's rows. */
+    private Table<?> filteredDeviationsSource() {
+        var d  = deviationsWithOccurrence("d");
+        var pi = protocolInstancesWithCanonical("pi");
+        var si = finalAs(STEP_INSTANCES, "si");
+        var pf = finalAs(DSL.table("mv_patient_facility_latest"), "pf");   // one row per patient, as the MV intends
+        return d.join(pi).on(DSL.condition("d." + DEV_PROTOCOL_INSTANCE_ID + " = pi.id"))
+                .join(si).on(DSL.condition("d." + DEVIATIONS.STEP_INSTANCE_ID.getName() + " = si.id"))
+                .leftJoin(pf).on(DSL.condition(
+                        "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()));
+    }
+
+    /** The deviations list's filters; a blank filter matches every row. patientId matches part of the ID, case ignored. */
+    private Condition filteredDeviationsCondition(String deviationType, String facilityId,
+                                                  UUID protocolDefinitionId, String patientId,
+                                                  OffsetDateTime startDate, OffsetDateTime endDate) {
+        String dtype = str(deviationType);
+        String fid   = str(facilityId);
+        String pdid  = uuid(protocolDefinitionId);
+        String pid   = str(patientId).trim();
+        return DSL.condition("? = '' OR d." + DEVIATIONS.DEVIATION_TYPE.getName() + " = ?", dtype, dtype)
+                  .and(DSL.condition("? = '' OR pf.facility_id = ?", fid, fid))
+                  .and(DSL.condition(
+                          "toUUIDOrNull(?) IS NULL OR pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() +
+                          " = toUUIDOrNull(?)", pdid, pdid))
+                  .and(DSL.condition(
+                          "? = '' OR positionCaseInsensitiveUTF8(pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() +
+                          ", ?) > 0", pid, pid))
+                  .and(occurredWithin(startDate, endDate));
     }
 
     @Override
@@ -226,7 +254,7 @@ public class DeviationRepositoryImpl
         var d  = deviationsWithOccurrence("d");
         var si = finalAs(STEP_INSTANCES, "si");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
-        var pf = DSL.table("mv_patient_facility_latest").as("pf");
+        var pf = finalAs(DSL.table("mv_patient_facility_latest"), "pf");   // one row per patient, as the MV intends
 
         return dsl.select(
                     DSL.field(DSL.sql(periodExpr)).as("period"),
@@ -342,7 +370,7 @@ public class DeviationRepositoryImpl
         String fid = str(facilityId);
         var d  = deviationsWithOccurrence("d");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
-        var pf = DSL.table("mv_patient_facility_latest").as("pf");
+        var pf = finalAs(DSL.table("mv_patient_facility_latest"), "pf");   // one row per patient, as the MV intends
 
         return dsl.select(
                     DSL.field("d." + DEVIATIONS.DEVIATION_TYPE.getName()),
@@ -366,7 +394,7 @@ public class DeviationRepositoryImpl
         String fid = str(facilityId);
         var d  = deviationsWithOccurrence("d");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
-        var pf = DSL.table("mv_patient_facility_latest").as("pf");
+        var pf = finalAs(DSL.table("mv_patient_facility_latest"), "pf");   // one row per patient, as the MV intends
 
         return dsl.select(
                     DSL.field("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()),
@@ -476,7 +504,7 @@ public class DeviationRepositoryImpl
     public Object[] aggregateDeviationMetricsByFacility(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
         var d  = deviationsWithInstance("d");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
-        var pf = DSL.table("mv_patient_facility_latest").as("pf");
+        var pf = finalAs(DSL.table("mv_patient_facility_latest"), "pf");   // one row per patient, as the MV intends
         String devType  = "d." + DEVIATIONS.DEVIATION_TYPE.getName();
         String zeroUuid = "toUUID('00000000-0000-0000-0000-000000000000')";
 
@@ -514,7 +542,7 @@ public class DeviationRepositoryImpl
                                                                    OffsetDateTime startDate, OffsetDateTime endDate) {
         var d  = deviationsWithInstance("d");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
-        var pf = DSL.table("mv_patient_facility_latest").as("pf");
+        var pf = finalAs(DSL.table("mv_patient_facility_latest"), "pf");   // one row per patient, as the MV intends
         String devType  = "d." + DEVIATIONS.DEVIATION_TYPE.getName();
         String zeroUuid = "toUUID('00000000-0000-0000-0000-000000000000')";
 
