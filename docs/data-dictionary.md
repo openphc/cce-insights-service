@@ -440,7 +440,7 @@ Ranking options (`rankBy` parameter):
 |---|---|
 | `complianceRate` | `compliance_rate` DESC (best first) or ASC (worst first) |
 | `deviationCount` | `active_deviations` ASC (best first) or DESC (worst first) |
-| `eventVolume` | `total_events` DESC or ASC |
+| `facilityName` | Facility name A to Z (`asc`) or Z to A (`desc`), inactive facilities included; each keeps its compliance rank |
 
 ### 3.10 Deviation By-Action Formulas
 
@@ -539,7 +539,7 @@ On the compliance summaries (`/protocols/{id}/compliance-summary`, `/protocols/c
 
 | Parameter | Type | Applied To | Description |
 |-----------|------|-----------|-------------|
-| `rankBy` | String | Sort expression | `complianceRate`, `deviationCount`, or `eventVolume` |
+| `rankBy` | String | Sort expression | `complianceRate`, `deviationCount`, or `facilityName` |
 | `order` | String | Sort direction | `asc` (worst first) or `desc` (best first) |
 | `protocolDefinitionId` | UUID | `protocol_instance.protocol_definition_id` | Rank within a specific protocol |
 

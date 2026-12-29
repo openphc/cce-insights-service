@@ -23,6 +23,12 @@ public class FacilityRankingService {
     private final StepInstanceRepository stepInstanceRepository;
     private final ProtocolInstanceRepository protocolInstanceRepository;
 
+    /** The sortBy that orders facilities by name, A to Z ("asc") or Z to A ("desc"). */
+    public static final String FACILITY_NAME = "facilityName";
+    /** Names compared case-blind, trimmed; a facility without one sorts last. */
+    private static final Comparator<String> NAME_ORDER = Comparator.nullsLast(
+            Comparator.comparing(String::trim, String.CASE_INSENSITIVE_ORDER));
+
     /** The first {@code limit} facilities of {@link #getFullRanking}, as the dashboard's top and bottom lists use them. */
     @Cacheable(value = "analytics", key = "'rankings-' + #sortBy + '-' + #order + '-' + #limit + '-' + #startDate + '-' + #endDate + '-' + (#protocolDefinitionId ?: 'all')")
     public List<FacilityRankingDto> getRankings(OffsetDateTime startDate, OffsetDateTime endDate,
@@ -153,25 +159,31 @@ public class FacilityRankingService {
                     .build();
         }).collect(Collectors.toList());
 
+        // Sorted by name, every facility keeps its compliance rank: rank them by compliance, best
+        // first, then put the whole list, inactive facilities too, in name order.
+        boolean byFacilityName = FACILITY_NAME.equals(sortBy);
+        if (byFacilityName) {
+            sortBy = "complianceRate";
+        }
+
         // Active facilities are ranked by the requested measure; inactive ones have nothing to
         // rank on, so they follow, unranked, in name order. Ranked by compliance, so do the active
         // ones with no score.
         boolean byCompliance = switch (sortBy != null ? sortBy : "complianceRate") {
-            case "deviationCount", "eventVolume", "totalEvents" -> false;
+            case "deviationCount" -> false;
             default -> true;
         };
         Comparator<FacilityRankingDto> activeComparator = switch (sortBy != null ? sortBy : "complianceRate") {
             case "deviationCount" -> Comparator.comparingLong(FacilityRankingDto::getActiveDeviations);
-            case "eventVolume", "totalEvents" -> Comparator.comparingLong(FacilityRankingDto::getTotalEvents);
             default -> Comparator.comparingDouble(FacilityRankingDto::getComplianceRate);
         };
-        if ("desc".equalsIgnoreCase(order)) {
+        if (byFacilityName || "desc".equalsIgnoreCase(order)) {
             activeComparator = activeComparator.reversed();
         }
         // Ties go by facility ID, so the order, and with it every page, is the same each time
         activeComparator = activeComparator.thenComparing(FacilityRankingDto::getFacilityId);
         Comparator<FacilityRankingDto> byName = Comparator
-                .comparing(FacilityRankingDto::getFacilityName, String.CASE_INSENSITIVE_ORDER)
+                .comparing(FacilityRankingDto::getFacilityName, NAME_ORDER)
                 .thenComparing(FacilityRankingDto::getFacilityId);
         Predicate<FacilityRankingDto> rankable =
                 facility -> facility.isActive() && (!byCompliance || facility.getComplianceRate() != null);
@@ -191,6 +203,14 @@ public class FacilityRankingService {
             ranked.add(dto);
         }
         ranked.addAll(unrankedFacilities);
+        if (byFacilityName) {
+            // Same names sit together, ordered by facility ID either way
+            Comparator<FacilityRankingDto> names = Comparator.comparing(FacilityRankingDto::getFacilityName, NAME_ORDER);
+            if ("desc".equalsIgnoreCase(order)) {
+                names = names.reversed();
+            }
+            ranked.sort(names.thenComparing(FacilityRankingDto::getFacilityId));
+        }
         return ranked;
     }
 

@@ -1541,7 +1541,7 @@ Facility leaderboard ranked by step compliance, deviation count, or event volume
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `protocolDefinitionId` | UUID | — | Filter by protocol (ranks within that protocol) |
-| `rankBy` | String | `complianceRate` | Ranking metric: `complianceRate`, `deviationCount`, `eventVolume` |
+| `rankBy` | String | `complianceRate` | Ranking metric: `complianceRate`, `deviationCount`, or `facilityName` (name order: `asc` A to Z, `desc` Z to A) |
 | `order` | String | `desc` | `asc` (worst first) or `desc` (best first) |
 | `startDate` | ISO 8601 | — | Date range start |
 | `endDate` | ISO 8601 | — | Date range end |
@@ -1559,6 +1559,8 @@ Each facility's figures cover the patients [counted under it](#which-facility-a-
 | `totalEvents` | Distinct events carrying the facility ID, duplicates left out |
 
 The service ranks every known facility (active ones by `rankBy`, then inactive ones, unranked, by name; ties by `facilityId`), caches that list, and serves the page asked for, so pages never overlap or skip a facility. `pagination.total` is how many facilities the list holds after the search, for "page X of Y". Ranked by `complianceRate`, an active facility with no score comes after the scored ones and before the inactive ones, unranked (`rank` 0), by name.
+
+With `rankBy=facilityName` every facility, inactive ones too, is listed in name order (case-blind; the same name by `facilityId`), so facilities that share a name sit together. Each keeps its compliance `rank` (best first), and `rank` is 0 for those with none.
 
 `nameShared` is `true` when another facility carries the same name (trimmed, case ignored), over every known facility, so a client can show the ID beside the name; one page alone can't tell.
 
@@ -2362,9 +2364,9 @@ The ranking and `events/by-practitioner` read the events of those resource types
 
 ### 17.1 GET `/v1/insights/practitioners/ranking`
 
-Rank practitioners by step compliance, deviation count, or event volume.
+Rank practitioners by step compliance, patients served or event volume, or list them by name.
 
-`complianceRate` is step compliance: steps `COMPLETED` with no deviation, out of all steps of the patients the practitioner saw, for their enrolments within `startDate`/`endDate`, as a percentage. It is `null` when there are no such steps. Ranked by `complianceRate`, practitioners with no score come after the scored ones, by name, with `rank` 0.
+`complianceRate` is step compliance: steps `COMPLETED` with no deviation, out of all steps of the patients the practitioner saw, for their enrolments within `startDate`/`endDate`, as a percentage. It is `null` when there are no such steps. Ranked by `complianceRate`, practitioners with no score come after the scored ones, by name, with `rank` 0. With `rankBy=practitionerName` every practitioner is listed in name order (case-blind; the same name by `practitionerRef`) and keeps their compliance `rank`; `limit` applies after that order.
 
 **Required Scope:** `dashboard:read`
 
@@ -2372,7 +2374,7 @@ Rank practitioners by step compliance, deviation count, or event volume.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `rankBy` | String | `complianceRate` | Ranking criterion: `complianceRate`, `deviationCount`, `eventVolume` |
+| `rankBy` | String | `complianceRate` | Ranking criterion: `complianceRate`, `totalPatients`, `totalEvents`, or `practitionerName` (name order: `asc` A to Z, `desc` Z to A) |
 | `order` | String | `desc` | Sort direction: `asc` or `desc` |
 | `limit` | Integer | `50` | Page size |
 | `startDate` | ISO 8601 | — | Start of date range |
