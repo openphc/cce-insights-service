@@ -177,17 +177,34 @@ class FacilityRankingServiceTest {
     }
 
     @Test
-    void rankedByEventsAnActiveFacilityWithNoStepsIsStillRanked() {
+    void rankedByDeviationsAnActiveFacilityWithNoStepsIsStillRanked() {
         when(matcherEventLogRepository.findFacilityEventCounts(any(), any(), any())).thenReturn(List.<Object[]>of(
                 new Object[]{"FID-EVENTS-ONLY", 0L, 37L},
                 new Object[]{"FID-LOW", 1L, 5L}));
         when(stepInstanceRepository.findStepComplianceByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
                 new Object[]{"FID-LOW", 10L, 1L}));
+        when(deviationRepository.countDeviationsByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-LOW", 3L}));
+
+        List<FacilityRankingDto> ranking = service.getFullRanking(null, null, "deviationCount", "desc", null);
+
+        assertThat(ranking).extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::getRank)
+                .containsExactly(tuple("FID-LOW", 1), tuple("FID-EVENTS-ONLY", 2));
+    }
+
+    @Test
+    void eventVolumeIsNoLongerASortAndFallsBackToCompliance() {
+        when(matcherEventLogRepository.findFacilityEventCounts(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-BUSY", 1L, 90L},
+                new Object[]{"FID-GOOD", 1L, 5L}));
+        when(stepInstanceRepository.findStepComplianceByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-BUSY", 10L, 1L},
+                new Object[]{"FID-GOOD", 10L, 9L}));
 
         List<FacilityRankingDto> ranking = service.getFullRanking(null, null, "eventVolume", "desc", null);
 
         assertThat(ranking).extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::getRank)
-                .containsExactly(tuple("FID-EVENTS-ONLY", 1), tuple("FID-LOW", 2));
+                .containsExactly(tuple("FID-GOOD", 1), tuple("FID-BUSY", 2));
     }
 
     @Test
@@ -208,5 +225,32 @@ class FacilityRankingServiceTest {
                 .containsExactly(
                         tuple("FID-07-115006-4", 18L, 60.9),
                         tuple("KE-SHRF-8EE12770", 30L, 47.1));
+    }
+
+    @Test
+    void byNameSameNamesSitTogetherInactiveOnesIncludedAndEachKeepsItsComplianceRank() {
+        when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
+                new Object[]{"FID-2", "Kanja Health Centre", ""},
+                new Object[]{"KE-1", "KANJA HEALTH CENTRE ", ""},
+                new Object[]{"FID-9", "Alpha Dispensary", ""},
+                new Object[]{"FID-5", "Zeta Dispensary", ""}));
+        // Zeta scores best, Kanja's KE-1 next; FID-2 and Alpha have no activity, so no rank
+        when(matcherEventLogRepository.findFacilityEventCounts(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"KE-1", 1L, 4L},
+                new Object[]{"FID-5", 1L, 4L}));
+        when(stepInstanceRepository.findStepComplianceByFacility(any(), any(), any())).thenReturn(List.<Object[]>of(
+                new Object[]{"KE-1", 10L, 5L},
+                new Object[]{"FID-5", 10L, 9L}));
+
+        List<FacilityRankingDto> aToZ = service.getFullRanking(null, null, FacilityRankingService.FACILITY_NAME, "asc", null);
+        List<FacilityRankingDto> zToA = service.getFullRanking(null, null, FacilityRankingService.FACILITY_NAME, "desc", null);
+
+        assertThat(aToZ)
+                .extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::getRank)
+                .containsExactly(tuple("FID-9", 0), tuple("FID-2", 0), tuple("KE-1", 2), tuple("FID-5", 1));
+        // Reversed by name, but the same name still goes by ID
+        assertThat(zToA)
+                .extracting(FacilityRankingDto::getFacilityId, FacilityRankingDto::getRank)
+                .containsExactly(tuple("FID-5", 1), tuple("FID-2", 0), tuple("KE-1", 2), tuple("FID-9", 0));
     }
 }

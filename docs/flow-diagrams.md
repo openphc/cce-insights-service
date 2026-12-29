@@ -324,7 +324,7 @@ sequenceDiagram
 
     DB-->>Service: facility aggregation rows
 
-    Service->>Service: Sort by rankBy metric<br/>(complianceRate / deviationCount / eventVolume)
+    Service->>Service: Sort by rankBy metric<br/>(complianceRate / deviationCount / facilityName)
     Service->>Service: Assign rank numbers
     Service->>Service: Apply pagination
 
