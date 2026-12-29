@@ -81,11 +81,12 @@ public class ProtocolInstanceRepositoryImpl
     }
 
     @Override
-    public long countDistinctPatientsEnrolledWithin(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public long countDistinctPatientsEnrolledWithin(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
         Long r = dsl.select(DSL.field("uniqExact(pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + ")", Long.class))
                     .from(pi)
                     .where(enrolledWithin(startDate, endDate))
+                    .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                     .fetchOne(0, Long.class);
         return r != null ? r : 0L;
     }
@@ -148,12 +149,13 @@ public class ProtocolInstanceRepositoryImpl
     @Override
     public Page<ProtocolInstance> findByProtocolDefinitionId(UUID protocolDefinitionId,
                                                              OffsetDateTime startDate, OffsetDateTime endDate,
-                                                             Pageable pageable) {
+                                                             String facilityId, Pageable pageable) {
         var pi = protocolInstancesWithCanonical("pi");
         var condition = DSL.condition(
                 "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
                 protocolDefinitionId.toString())
-            .and(enrolledWithin(startDate, endDate));
+            .and(enrolledWithin(startDate, endDate))
+            .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId));
         List<ProtocolInstance> content = dsl.select(DSL.asterisk())
                 .from(pi)
                 .where(condition)
@@ -174,7 +176,8 @@ public class ProtocolInstanceRepositoryImpl
 
     @Override
     public List<Object[]> countByProtocolDefinitionIdGroupByStatus(UUID protocolDefId,
-                                                                   OffsetDateTime startDate, OffsetDateTime endDate) {
+                                                                   OffsetDateTime startDate, OffsetDateTime endDate,
+                                                                   String facilityId) {
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
         return dsl.select(
                     DSL.field("pi." + PROTOCOL_INSTANCES.STATUS.getName()),
@@ -184,6 +187,7 @@ public class ProtocolInstanceRepositoryImpl
                           "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
                           protocolDefId.toString()))
                   .and(enrolledWithin(startDate, endDate))
+                  .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                   .groupBy(DSL.field("pi." + PROTOCOL_INSTANCES.STATUS.getName()))
                   .fetch()
                   .map(r -> new Object[]{r.value1(), r.value2()});
@@ -191,7 +195,8 @@ public class ProtocolInstanceRepositoryImpl
 
     @Override
     public List<Object[]> findEnrollmentTrends(UUID protocolDefId, String interval,
-                                               OffsetDateTime startDate, OffsetDateTime endDate) {
+                                               OffsetDateTime startDate, OffsetDateTime endDate,
+                                               String facilityId) {
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
         String periodExpr = dateTruncExpr(interval, "pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName());
         return dsl.select(
@@ -207,6 +212,7 @@ public class ProtocolInstanceRepositoryImpl
                   .and(DSL.condition(
                           "pi." + PROTOCOL_INSTANCES.ENROLLED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                           dtEnd(endDate)))
+                  .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                   .groupBy(DSL.field(DSL.sql("period")))
                   .orderBy(DSL.field(DSL.sql("period")))
                   .fetch()
@@ -245,6 +251,7 @@ public class ProtocolInstanceRepositoryImpl
                                                                                     String patientId,
                                                                                     OffsetDateTime startDate,
                                                                                     OffsetDateTime endDate,
+                                                                                    String facilityId,
                                                                                     Pageable pageable) {
         String pattern = "%" + patientId.toLowerCase() + "%";
         var pi = protocolInstancesWithCanonical("pi");
@@ -253,7 +260,8 @@ public class ProtocolInstanceRepositoryImpl
                 protocolDefId.toString())
             .and(DSL.condition(
                     "lower(pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName() + ") LIKE ?", pattern))
-            .and(enrolledWithin(startDate, endDate));
+            .and(enrolledWithin(startDate, endDate))
+            .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId));
         List<ProtocolInstance> content = dsl.select(DSL.asterisk())
                 .from(pi)
                 .where(condition)

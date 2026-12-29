@@ -29,9 +29,11 @@ public interface DeviationRepository extends ReadOnlyRepository<Deviation, UUID>
     List<Object[]> findDeviationTrends(String interval, OffsetDateTime startDate,
                                        OffsetDateTime endDate, String facilityId, String actionId);
 
-    List<Object[]> findDeviationsByAction(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> findDeviationsByAction(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate,
+                                          String facilityId);
 
-    List<Object[]> findResolutionRate(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> findResolutionRate(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate,
+                                      String facilityId);
 
     List<Object[]> countByTypeSince(OffsetDateTime since);
 
@@ -43,7 +45,7 @@ public interface DeviationRepository extends ReadOnlyRepository<Deviation, UUID>
     List<Object[]> countDeviationsByFacility(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate);
 
     /** Distinct patients, among those enrolled within [startDate, endDate], with at least one deviation. */
-    long countDistinctPatientsWithDeviations(OffsetDateTime startDate, OffsetDateTime endDate);
+    long countDistinctPatientsWithDeviations(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
     // Batch load full Deviation objects for a set of protocol instances
     List<Deviation> findByProtocolInstanceIdIn(List<UUID> ids);

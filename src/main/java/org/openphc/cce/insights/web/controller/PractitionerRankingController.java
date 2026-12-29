@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.web.controller;
 
+import org.openphc.cce.insights.domain.repository.FacilityScope;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.PractitionerRankingService;
 import org.openphc.cce.insights.web.dto.ApiResponse;
@@ -26,9 +27,11 @@ public class PractitionerRankingController {
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) UUID protocolDefinitionId) {
+        String scope = FacilityScope.of(facilityId, county);
         List<PractitionerRankingDto> rankings = practitionerRankingService.getRankings(
-                rankBy, order, limit, startDate, endDate, facilityId, protocolDefinitionId);
+                rankBy, order, limit, startDate, endDate, scope, protocolDefinitionId);
         return ResponseEntity.ok(ApiResponse.ok(rankings));
     }
 }

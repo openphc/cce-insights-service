@@ -15,6 +15,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -25,8 +26,8 @@ public class PatientRiskService {
     private final StepInstanceRepository stepInstanceRepository;
     private final MatcherEventLogRepository matcherEventLogRepository;
 
-    @Cacheable(value = "analytics", key = "'risk-hotspots-' + #startDate + '-' + #endDate")
-    public List<AtRiskHotspotDto> getAtRiskHotspots(OffsetDateTime startDate, OffsetDateTime endDate) {
+    @Cacheable(value = "analytics", key = "'risk-hotspots-' + (#protocolDefinitionId ?: 'all') + '-' + #startDate + '-' + #endDate")
+    public List<AtRiskHotspotDto> getAtRiskHotspots(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate) {
         // Name each facility as the facility ranking does (see FacilityNames).
         Map<String, String> facilityNameMap = FacilityNames.byId(matcherEventLogRepository);
         // And give its county as the ranking does: the facility table's district, blank meaning none.
@@ -43,7 +44,7 @@ public class PatientRiskService {
 
         // Per-facility patient risk counts, aggregated entirely in ClickHouse (see
         // StepInstanceRepository#findAtRiskHotspotCounts for why this replaced a Java-side join).
-        return stepInstanceRepository.findAtRiskHotspotCounts(startDate, endDate).stream().map(row -> {
+        return stepInstanceRepository.findAtRiskHotspotCounts(protocolDefinitionId, startDate, endDate).stream().map(row -> {
             String facilityId = (String) row[0];
             long nonCompliant = ((Number) row[1]).longValue();
             long atRisk = ((Number) row[2]).longValue();
@@ -83,12 +84,13 @@ public class PatientRiskService {
         return hotspot.getAtRisk().getCount() + hotspot.getNonCompliant().getCount();
     }
 
-    @Cacheable(value = "analytics", key = "'repeat-deviations-' + #minDeviations + '-' + #startDate + '-' + #endDate")
+    @Cacheable(value = "analytics", key = "'repeat-deviations-' + #minDeviations + '-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
     public List<RepeatDeviationPatientDto> getRepeatDeviationPatients(int minDeviations,
                                                                        OffsetDateTime startDate,
-                                                                       OffsetDateTime endDate) {
+                                                                       OffsetDateTime endDate,
+                                                                       String facilityId) {
         List<Object[]> rows = deviationRepository.findRepeatDeviationPatients(
-                minDeviations, null, startDate, endDate);
+                minDeviations, facilityId, startDate, endDate);
 
         return rows.stream().map(row -> RepeatDeviationPatientDto.builder()
                 .patientId((String) row[0])

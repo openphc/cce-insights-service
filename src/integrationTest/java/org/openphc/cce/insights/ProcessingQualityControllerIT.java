@@ -31,7 +31,7 @@ class ProcessingQualityControllerIT extends AbstractIntegrationTest {
 
     @Test
     void getProcessingQuality_returnsQualityMetrics() throws Exception {
-        when(processingQualityService.getProcessingQuality(any(), any()))
+        when(processingQualityService.getProcessingQuality(any(), any(), any()))
                 .thenReturn(ProcessingQualityDto.builder()
                         .totalEvents(10)
                         .overall(Map.of("matched", ProcessingQualityDto.StatusDetail.builder()

@@ -28,10 +28,10 @@ class HandoffMetricsServiceTest {
     @Test
     void countsOnTimeLateAndOutstandingHandoffs() {
         // [action_id, total, completed, on_time, completed_late, overdue_open, pending, median_seconds]
-        when(repository.findHandoffMetrics(any(), any(), any(), any())).thenReturn(List.<Object[]>of(
+        when(repository.findHandoffMetrics(any(), any(), any(), any(), any())).thenReturn(List.<Object[]>of(
                 new Object[]{"consultation", 10L, 8L, 6L, 2L, 1L, 1L, 90.0}));
 
-        HandoffMetricDto consultation = service.getHandoffMetrics(null, null).get(0);
+        HandoffMetricDto consultation = service.getHandoffMetrics(null, null, null).get(0);
 
         assertThat(consultation.getKey()).isEqualTo("referral-consultation");
         assertThat(consultation.getActionId()).isEqualTo("consultation");
@@ -49,10 +49,10 @@ class HandoffMetricsServiceTest {
 
     @Test
     void keepsTheConfiguredOrderAndShowsZerosForAHandoffWithNothingDue() {
-        when(repository.findHandoffMetrics(any(), any(), any(), any())).thenReturn(List.<Object[]>of(
+        when(repository.findHandoffMetrics(any(), any(), any(), any(), any())).thenReturn(List.<Object[]>of(
                 new Object[]{"acknowledged", 2L, 2L, 0L, 2L, 0L, 0L, Double.NaN}));
 
-        List<HandoffMetricDto> metrics = service.getHandoffMetrics(null, null);
+        List<HandoffMetricDto> metrics = service.getHandoffMetrics(null, null, null);
 
         assertThat(metrics).extracting(HandoffMetricDto::getKey)
                 .containsExactly("referral-consultation", "pci-acknowledged");
@@ -66,17 +66,17 @@ class HandoffMetricsServiceTest {
 
     @Test
     void asksForEachHandoffsStepAndTheStepItStartsFrom() {
-        when(repository.findHandoffMetrics(any(), any(), any(), any())).thenReturn(List.of());
+        when(repository.findHandoffMetrics(any(), any(), any(), any(), any())).thenReturn(List.of());
 
-        service.getHandoffMetrics(null, null);
+        service.getHandoffMetrics(null, null, null);
 
         verify(repository).findHandoffMetrics(eq(List.of("consultation", "acknowledged")),
-                eq(Arrays.asList("referral", null)), any(), any());
+                eq(Arrays.asList("referral", null)), any(), any(), any());
     }
 
     @Test
     void noHandoffsConfigured_returnsNothing() {
         HandoffMetricsService none = new HandoffMetricsService(new HandoffProperties(null), repository);
-        assertThat(none.getHandoffMetrics(null, null)).isEmpty();
+        assertThat(none.getHandoffMetrics(null, null, null)).isEmpty();
     }
 }

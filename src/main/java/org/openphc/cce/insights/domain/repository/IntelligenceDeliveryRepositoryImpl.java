@@ -127,7 +127,7 @@ public class IntelligenceDeliveryRepositoryImpl
     }
 
     @Override
-    public long countFiltered(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public long countFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         Long r = dsl.select(DSL.field("count()", Long.class))
                     .from(DSL.table(DSL.sql(table())))
                     .where(DSL.condition(
@@ -136,12 +136,13 @@ public class IntelligenceDeliveryRepositoryImpl
                     .and(DSL.condition(
                             INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                             dtEnd(endDate)))
+                    .and(seenAtFacility(INTELLIGENCE_DELIVERIES.SUBJECT.getName(), facilityId))
                     .fetchOne(0, Long.class);
         return r != null ? r : 0L;
     }
 
     @Override
-    public long countDeliveredFiltered(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public long countDeliveredFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         Long r = dsl.select(DSL.field("count()", Long.class))
                     .from(DSL.table(DSL.sql(table())))
                     .where(DSL.field(INTELLIGENCE_DELIVERIES.STATUS.getName()).eq("DELIVERED"))
@@ -151,12 +152,13 @@ public class IntelligenceDeliveryRepositoryImpl
                     .and(DSL.condition(
                             INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                             dtEnd(endDate)))
+                    .and(seenAtFacility(INTELLIGENCE_DELIVERIES.SUBJECT.getName(), facilityId))
                     .fetchOne(0, Long.class);
         return r != null ? r : 0L;
     }
 
     @Override
-    public long countFailedFiltered(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public long countFailedFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         Long r = dsl.select(DSL.field("count()", Long.class))
                     .from(DSL.table(DSL.sql(table())))
                     .where(DSL.field(INTELLIGENCE_DELIVERIES.STATUS.getName()).eq("FAILED"))
@@ -166,12 +168,13 @@ public class IntelligenceDeliveryRepositoryImpl
                     .and(DSL.condition(
                             INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                             dtEnd(endDate)))
+                    .and(seenAtFacility(INTELLIGENCE_DELIVERIES.SUBJECT.getName(), facilityId))
                     .fetchOne(0, Long.class);
         return r != null ? r : 0L;
     }
 
     @Override
-    public Double avgDeliveryLatencySecondsFiltered(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public Double avgDeliveryLatencySecondsFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         return dsl.select(DSL.field(
                         "avg(toFloat64(dateDiff('millisecond', " +
                         INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + ", " +
@@ -185,11 +188,12 @@ public class IntelligenceDeliveryRepositoryImpl
                   .and(DSL.condition(
                           INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                           dtEnd(endDate)))
+                  .and(seenAtFacility(INTELLIGENCE_DELIVERIES.SUBJECT.getName(), facilityId))
                   .fetchOne(0, Double.class);
     }
 
     @Override
-    public List<Object[]> countByStatusFiltered(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public List<Object[]> countByStatusFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         return dsl.select(
                     DSL.field(INTELLIGENCE_DELIVERIES.STATUS.getName()),
                     DSL.field("count()", Long.class))
@@ -200,13 +204,14 @@ public class IntelligenceDeliveryRepositoryImpl
                   .and(DSL.condition(
                           INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                           dtEnd(endDate)))
+                  .and(seenAtFacility(INTELLIGENCE_DELIVERIES.SUBJECT.getName(), facilityId))
                   .groupBy(DSL.field(INTELLIGENCE_DELIVERIES.STATUS.getName()))
                   .fetch()
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, Long.class)});
     }
 
     @Override
-    public List<Object[]> countByActionTypeFiltered(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public List<Object[]> countByActionTypeFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         return dsl.select(
                     DSL.field(INTELLIGENCE_DELIVERIES.ACTION_TYPE.getName()),
                     DSL.field("count()", Long.class))
@@ -217,13 +222,14 @@ public class IntelligenceDeliveryRepositoryImpl
                   .and(DSL.condition(
                           INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                           dtEnd(endDate)))
+                  .and(seenAtFacility(INTELLIGENCE_DELIVERIES.SUBJECT.getName(), facilityId))
                   .groupBy(DSL.field(INTELLIGENCE_DELIVERIES.ACTION_TYPE.getName()))
                   .fetch()
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, Long.class)});
     }
 
     @Override
-    public List<Object[]> countBySeverityFiltered(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public List<Object[]> countBySeverityFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         return dsl.select(
                     DSL.field(INTELLIGENCE_DELIVERIES.SEVERITY.getName()),
                     DSL.field("count()", Long.class))
@@ -234,13 +240,14 @@ public class IntelligenceDeliveryRepositoryImpl
                   .and(DSL.condition(
                           INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                           dtEnd(endDate)))
+                  .and(seenAtFacility(INTELLIGENCE_DELIVERIES.SUBJECT.getName(), facilityId))
                   .groupBy(DSL.field(INTELLIGENCE_DELIVERIES.SEVERITY.getName()))
                   .fetch()
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, Long.class)});
     }
 
     @Override
-    public List<Object[]> countByDestinationFiltered(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public List<Object[]> countByDestinationFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         return dsl.select(
                     DSL.field(INTELLIGENCE_DELIVERIES.DESTINATION.getName()),
                     DSL.field("count()", Long.class).as("cnt"))
@@ -251,6 +258,7 @@ public class IntelligenceDeliveryRepositoryImpl
                   .and(DSL.condition(
                           INTELLIGENCE_DELIVERIES.CREATED_AT.getName() + " <= parseDateTime64BestEffort(?)",
                           dtEnd(endDate)))
+                  .and(seenAtFacility(INTELLIGENCE_DELIVERIES.SUBJECT.getName(), facilityId))
                   .groupBy(DSL.field(INTELLIGENCE_DELIVERIES.DESTINATION.getName()))
                   .orderBy(DSL.field("cnt").desc())
                   .fetch()

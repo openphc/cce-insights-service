@@ -94,7 +94,7 @@ class ComplianceSummaryControllerIT extends AbstractIntegrationTest {
 
     @Test
     void getProtocolPatients_returnsAllPatients() throws Exception {
-        when(complianceSummaryService.getProtocolPatients(eq(PROTOCOL_ID), isNull(), isNull(), isNull(), isNull(), eq(20), eq(0)))
+        when(complianceSummaryService.getProtocolPatients(eq(PROTOCOL_ID), isNull(), isNull(), isNull(), isNull(), isNull(), eq(20), eq(0)))
                 .thenReturn(List.of(
                         PatientComplianceDto.builder().patientId("p1").complianceCategory("on_track").build(),
                         PatientComplianceDto.builder().patientId("p2").complianceCategory("at_risk").build(),
@@ -108,7 +108,7 @@ class ComplianceSummaryControllerIT extends AbstractIntegrationTest {
 
     @Test
     void getProtocolPatients_filteredByStatus() throws Exception {
-        when(complianceSummaryService.getProtocolPatients(eq(PROTOCOL_ID), eq("at_risk"), isNull(), isNull(), isNull(), eq(20), eq(0)))
+        when(complianceSummaryService.getProtocolPatients(eq(PROTOCOL_ID), eq("at_risk"), isNull(), isNull(), isNull(), isNull(), eq(20), eq(0)))
                 .thenReturn(List.of(
                         PatientComplianceDto.builder().patientId("p2").complianceCategory("at_risk").build()));
 
@@ -124,7 +124,7 @@ class ComplianceSummaryControllerIT extends AbstractIntegrationTest {
     void getProtocolPatients_passesTheDateRangeToTheService() throws Exception {
         OffsetDateTime startDate = OffsetDateTime.parse("2026-07-01T00:00:00Z");
         OffsetDateTime endDate = OffsetDateTime.parse("2026-08-18T23:59:59Z");
-        when(complianceSummaryService.getProtocolPatients(eq(PROTOCOL_ID), any(), any(), any(), any(), anyInt(), anyInt()))
+        when(complianceSummaryService.getProtocolPatients(eq(PROTOCOL_ID), any(), any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(List.of(PatientComplianceDto.builder().patientId("p1").build()));
 
         mockMvc.perform(get("/v1/insights/protocols/550e8400-e29b-41d4-a716-446655440000/patients")
@@ -133,6 +133,6 @@ class ComplianceSummaryControllerIT extends AbstractIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.length()").value(1));
 
-        verify(complianceSummaryService).getProtocolPatients(PROTOCOL_ID, null, null, startDate, endDate, 20, 0);
+        verify(complianceSummaryService).getProtocolPatients(PROTOCOL_ID, null, null, startDate, endDate, null, 20, 0);
     }
 }

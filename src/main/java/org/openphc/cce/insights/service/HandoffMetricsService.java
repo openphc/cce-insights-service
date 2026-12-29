@@ -23,8 +23,11 @@ public class HandoffMetricsService {
     private final HandoffProperties properties;
     private final StepInstanceRepository stepInstanceRepository;
 
-    /** Not cached (unlike the other dashboard metrics): the dashboard shows a hand-off as soon as its event flows. */
-    public List<HandoffMetricDto> getHandoffMetrics(OffsetDateTime startDate, OffsetDateTime endDate) {
+    /**
+     * Not cached (unlike the other dashboard metrics): the dashboard shows a hand-off as soon as its event flows.
+     * {@code facilityId} is a FacilityScope (a facility, or a county's facilities); null for every facility.
+     */
+    public List<HandoffMetricDto> getHandoffMetrics(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         List<Handoff> handoffs = properties.items();
         if (handoffs.isEmpty()) return List.of();
 
@@ -32,7 +35,7 @@ public class HandoffMetricsService {
         for (Object[] row : stepInstanceRepository.findHandoffMetrics(
                 handoffs.stream().map(Handoff::actionId).toList(),
                 handoffs.stream().map(Handoff::fromActionId).toList(),
-                startDate, endDate)) {
+                startDate, endDate, facilityId)) {
             rows.put(String.valueOf(row[0]), row);
         }
         // In the configured order; a hand-off with nothing due in the range shows zeros

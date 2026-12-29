@@ -123,11 +123,12 @@ public class DeviationAnalyticsService {
                 .build();
     }
 
-    @Cacheable(value = "analytics", key = "'dev-action-' + #protocolDefId + '-' + #startDate + '-' + #endDate")
+    @Cacheable(value = "analytics", key = "'dev-action-' + #protocolDefId + '-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
     public List<DeviationByActionDto> getDeviationsByAction(UUID protocolDefId,
                                                              OffsetDateTime startDate,
-                                                             OffsetDateTime endDate) {
-        List<Object[]> rows = deviationRepository.findDeviationsByAction(protocolDefId, startDate, endDate);
+                                                             OffsetDateTime endDate,
+                                                             String facilityId) {
+        List<Object[]> rows = deviationRepository.findDeviationsByAction(protocolDefId, startDate, endDate, facilityId);
         return rows.stream().map(row -> DeviationByActionDto.builder()
                 .actionId((String) row[0])
                 .protocolDefinitionId(uuidOf(row[1]))
@@ -140,11 +141,12 @@ public class DeviationAnalyticsService {
                 .build()).collect(Collectors.toList());
     }
 
-    @Cacheable(value = "analytics", key = "'dev-resolution-' + #protocolDefId + '-' + #startDate + '-' + #endDate")
+    @Cacheable(value = "analytics", key = "'dev-resolution-' + #protocolDefId + '-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
     public DeviationResolutionDto getResolutionRate(UUID protocolDefId,
                                                      OffsetDateTime startDate,
-                                                     OffsetDateTime endDate) {
-        List<Object[]> rows = deviationRepository.findResolutionRate(protocolDefId, startDate, endDate);
+                                                     OffsetDateTime endDate,
+                                                     String facilityId) {
+        List<Object[]> rows = deviationRepository.findResolutionRate(protocolDefId, startDate, endDate, facilityId);
         if (rows.isEmpty()) {
             return DeviationResolutionDto.builder()
                     .totalOverdueDeviations(0)

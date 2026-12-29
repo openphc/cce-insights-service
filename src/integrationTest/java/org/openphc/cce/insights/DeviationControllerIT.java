@@ -48,11 +48,11 @@ class DeviationControllerIT extends AbstractIntegrationTest {
                                 .last24Hours(1).last7Days(3).last30Days(5).build())
                         .build());
 
-        when(deviationAnalyticsService.getDeviationsByAction(any(), any(), any()))
+        when(deviationAnalyticsService.getDeviationsByAction(any(), any(), any(), any()))
                 .thenReturn(List.of(DeviationByActionDto.builder()
                         .actionId("visit-1").totalDeviations(2).build()));
 
-        when(deviationAnalyticsService.getResolutionRate(any(), any(), any()))
+        when(deviationAnalyticsService.getResolutionRate(any(), any(), any(), any()))
                 .thenReturn(DeviationResolutionDto.builder()
                         .totalOverdueDeviations(3)
                         .resolved(DeviationResolutionDto.Resolution.builder().count(1).percentage(33.3).build())

@@ -14,7 +14,7 @@ public interface ProtocolInstanceRepository extends ReadOnlyRepository<ProtocolI
     List<String> findDistinctPatientIds();
 
     /** Distinct patients with an enrolment whose clinical enrolled_at falls within [startDate, endDate]. */
-    long countDistinctPatientsEnrolledWithin(OffsetDateTime startDate, OffsetDateTime endDate);
+    long countDistinctPatientsEnrolledWithin(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
     /**
      * Enrolments per facility ID, as [facilityId, enrolments]: those enrolled within
@@ -37,14 +37,15 @@ public interface ProtocolInstanceRepository extends ReadOnlyRepository<ProtocolI
                                                    OffsetDateTime startDate, OffsetDateTime endDate);
 
     /** Enrolments of a protocol with enrolled_at in [startDate, endDate] (null bounds are open), newest first. */
+    /** The protocol's enrolments within the range, of the patients seen at a facility in the {@link FacilityScope} {@code facilityId} (null: all). */
     Page<ProtocolInstance> findByProtocolDefinitionId(UUID protocolDefinitionId,
                                                       OffsetDateTime startDate, OffsetDateTime endDate,
-                                                      Pageable pageable);
+                                                      String facilityId, Pageable pageable);
 
-    List<Object[]> countByProtocolDefinitionIdGroupByStatus(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> countByProtocolDefinitionIdGroupByStatus(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
     List<Object[]> findEnrollmentTrends(UUID protocolDefId, String interval,
-                                        OffsetDateTime startDate, OffsetDateTime endDate);
+                                        OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
     Page<ProtocolInstance> findByProtocolDefinitionIdAndStatus(UUID protocolDefId,
                                                                ProtocolInstanceStatus status,
@@ -54,5 +55,6 @@ public interface ProtocolInstanceRepository extends ReadOnlyRepository<ProtocolI
                                                                              String patientId,
                                                                              OffsetDateTime startDate,
                                                                              OffsetDateTime endDate,
+                                                                             String facilityId,
                                                                              Pageable pageable);
 }

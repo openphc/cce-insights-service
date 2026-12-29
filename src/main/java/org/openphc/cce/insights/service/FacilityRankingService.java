@@ -110,7 +110,9 @@ public class FacilityRankingService {
         }
 
         // Every facility in the facility table is listed, active or not; a facility that sends
-        // events without a facility-table row is listed too, so nothing that has data drops off.
+        // events without a facility-table row is listed too, so nothing that has data drops off,
+        // even when it has none in this protocol or range (it is then inactive, as a registered
+        // facility would be, and a Facility filter on it still finds its row).
         Map<String, String> registeredNameMap = new LinkedHashMap<>();
         Map<String, String> registeredDistrictMap = new LinkedHashMap<>();
         for (Object[] row : matcherEventLogRepository.findRegisteredFacilities()) {
@@ -124,6 +126,7 @@ public class FacilityRankingService {
 
         Set<String> allFacilities = new LinkedHashSet<>();
         allFacilities.addAll(registeredNameMap.keySet());
+        allFacilities.addAll(matcherEventLogRepository.findDistinctFacilityIds());
         allFacilities.addAll(eventCountMap.keySet());
         allFacilities.addAll(totalStepsMap.keySet());
 

@@ -34,6 +34,7 @@ Aggregate compliance metrics for a specific protocol. With `startDate`/`endDate`
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Count patients enrolled on or after this time (`enrolled_at`) |
 | `endDate` | ISO 8601 | — | Count patients enrolled on or before this time (`enrolled_at`) |
 
@@ -153,6 +154,7 @@ List patients enrolled in a protocol, filterable by compliance status.
 |-----------|------|---------|-------------|
 | `status` | String | — | Filter: `on_track` or `non_compliant`. A filtered page holds `limit` matching patients while more match, and the cursor counts matching patients. |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `limit` | Integer | `50` | Page size (max 200) |
 | `cursor` | String | — | Pagination cursor |
 
@@ -611,6 +613,7 @@ List deviations with filtering, sorting, and pagination.
 |-----------|------|---------|-------------|
 | `deviationType` | String | — | Filter: `overdue`, `missed` |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `protocolDefinitionId` | UUID | — | Filter by protocol |
 | `startDate` | ISO 8601 | — | Deviation detected after |
 | `endDate` | ISO 8601 | — | Deviation detected before |
@@ -670,6 +673,7 @@ Deviation trends aggregated by time period.
 |-----------|------|---------|-------------|
 | `interval` | String | `weekly` | Aggregation: `daily`, `weekly`, `monthly` |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `protocolDefinitionId` | UUID | — | Filter by protocol |
 | `startDate` | ISO 8601 | 30 days ago | Trend start date |
 | `endDate` | ISO 8601 | now | Trend end date |
@@ -706,7 +710,7 @@ Deviation trends aggregated by time period.
 
 ### 3.3 GET `/v1/insights/intelligence/summary`
 
-Intelligence events summary — counts by type and time period.
+Intelligence events summary — counts by type and time period. Takes `startDate`, `endDate`, and the [Facility and County filters](#the-global-facility-and-county-filters) (`facilityId`, `county`): the deliveries whose patient was seen at a facility in the scope.
 
 **Required Scope:** `dashboard:read`
 
@@ -754,6 +758,7 @@ High-level event volume summary with breakdowns by resource type, facility, and 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `source` | String | — | Filter by source system (e.g., `rhie-mediator`) |
 | `startDate` | ISO 8601 | 30 days ago | Start of date range |
 | `endDate` | ISO 8601 | now | End of date range |
@@ -806,6 +811,7 @@ Event volume trends over time, grouped by aggregation interval.
 | `interval` | String | `weekly` | Aggregation: `daily`, `weekly`, `monthly` |
 | `resourceType` | String | — | Filter by FHIR resource type (e.g., `Encounter`) |
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `source` | String | — | Filter by source system |
 | `startDate` | ISO 8601 | 30 days ago | Start of date range |
 | `endDate` | ISO 8601 | now | End of date range |
@@ -859,6 +865,7 @@ Event counts grouped by FHIR `resourceType` with optional facility and date rang
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `source` | String | — | Filter by source system |
 | `startDate` | ISO 8601 | — | Start of date range |
 | `endDate` | ISO 8601 | — | End of date range |
@@ -918,6 +925,8 @@ Results are sorted by `facilityId`. Paging is optional:
 - With `limit`, you get pages of up to 200 facilities. To get the next page, pass `pagination.nextCursor` as `cursor`. A page never repeats or skips a facility.
 - A `cursor` without `limit` gives a page of 50.
 
+`search` keeps the facilities whose name or ID contains it, ignoring case. It narrows the whole list before the paging, so a match is found whatever page it would have been on.
+
 **Required Scope:** `dashboard:read`
 
 **Query Parameters:**
@@ -929,6 +938,9 @@ Results are sorted by `facilityId`. Paging is optional:
 | `endDate` | ISO 8601 | — | End of date range |
 | `limit` | Integer | — (every facility) | Page size (max 200). Optional: without it, every facility is returned |
 | `cursor` | String | — | Pagination cursor |
+| `facilityId` | String | — | Filter by facility (see [Facility and County filters](#the-global-facility-and-county-filters)) |
+| `county` | String | — | Filter by county; `facilityId` wins when both are sent |
+| `search` | String | — | Keep the facilities whose name or ID contains this, ignoring case; applied before the paging |
 
 **Response: `200 OK`**
 
@@ -978,6 +990,8 @@ Each practitioner carries the facility on their first event that has one (`facil
 
 Results are sorted by `practitionerRef`. To get the next page, pass the next cursor from `pagination` as `cursor`. A page never repeats or skips a practitioner.
 
+`search` keeps the practitioners whose display name or reference (`Practitioner/...`) contains it, ignoring case, before the paging.
+
 **Required Scope:** `dashboard:read`
 
 **Query Parameters:**
@@ -985,11 +999,13 @@ Results are sorted by `practitionerRef`. To get the next page, pass the next cur
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `resourceType` | String | — | Filter by FHIR resource type |
 | `startDate` | ISO 8601 | — | Start of date range |
 | `endDate` | ISO 8601 | — | End of date range |
 | `limit` | Integer | `50` | Page size (max 200) |
 | `cursor` | String | — | Pagination cursor |
+| `search` | String | — | Keep the practitioners whose display name or reference contains this, ignoring case; applied before the paging |
 
 **Response: `200 OK`**
 
@@ -1061,6 +1077,7 @@ Event counts grouped by source system, based on `inbound_event` table. Shows ALL
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Start of date range |
 | `endDate` | ISO 8601 | — | End of date range |
 
@@ -1113,6 +1130,7 @@ Compare two source systems to identify overlapping (potentially duplicate) event
 | `sourceB` | String | **required** | Second source system to compare |
 | `windowSeconds` | Long | `300` | Time window (seconds) for matching events. Two events for the same patient/resourceType are considered overlapping if their `event_time` differs by ≤ this window. Default: 5 minutes. |
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Events after this time |
 | `endDate` | ISO 8601 | — | Events before this time |
 | `sampleLimit` | Integer | `20` | Number of sample overlap pairs to return (max 100) |
@@ -1212,6 +1230,7 @@ Export compliance data in CSV or JSON format.
 | `format` | String | `json` | Export format: `json`, `csv` |
 | `protocolDefinitionId` | UUID | — | Filter by protocol |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | 30 days ago | Data range start |
 | `endDate` | ISO 8601 | now | Data range end |
 
@@ -1275,6 +1294,7 @@ Per-step completion rates, average time-to-complete, and timeliness distribution
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Count the steps of patients enrolled on or after this time (`enrolled_at`) |
 | `endDate` | ISO 8601 | — | Count the steps of patients enrolled on or before this time (`enrolled_at`) |
 
@@ -1373,6 +1393,7 @@ Drop-off rates at each sequential step — percentage of enrolled patients who c
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Enrollments after this date |
 | `endDate` | ISO 8601 | — | Enrollments before this date |
 
@@ -1448,6 +1469,7 @@ Percentage of protocol instances ending in each terminal status. Measures overal
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Enrollments after this date |
 | `endDate` | ISO 8601 | — | Enrollments before this date |
 
@@ -1489,6 +1511,7 @@ New protocol enrollments over time, with optional facility breakdown. Tracks pro
 |-----------|------|---------|-------------|
 | `interval` | String | `weekly` | Aggregation: `daily`, `weekly`, `monthly` |
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | 90 days ago | Trend start date |
 | `endDate` | ISO 8601 | now | Trend end date |
 
@@ -1530,6 +1553,19 @@ A patient counts under every facility ID that sent at least one of their events:
 
 Every facility figure follows this rule: the facility ranking and the dashboard's facility rows (§9.1, §15), the `facilityId` filter on the compliance summary, step analytics, group progress, the compliance export and the deviation endpoints, and the at-risk hotspots (§12.1). Built by `AbstractClickHouseRepository#patientFacilities()` (grouped by facility) and `#seenAtFacility()` (one facility).
 
+### The global Facility and County filters
+
+The UI's header holds a County and a Facility filter that apply to every page. Every endpoint that takes `facilityId` also takes `county`; the service turns the two into one facility scope (`FacilityScope`, `domain/repository/FacilityScope.java`):
+
+- neither: every facility;
+- `facilityId`: that facility ID. It wins over `county`: the UI only offers the facilities of the chosen county;
+- `county` alone: every facility whose `district_name` in the `facility` table is that county, matched trimmed and ignoring case;
+- `county=__none__`: every facility with no county: a blank `district_name`, or no row in the `facility` table. The UI offers it as "No county".
+
+A query scoped to a county keeps the rows of those facilities through a sub-select on the `facility` table (`AbstractClickHouseRepository#atFacility()`); patient figures keep the patients seen at any of them, as [Which facility a patient counts under](#which-facility-a-patient-counts-under) describes, so a patient seen at two of the county's facilities counts once. Lists the service builds in memory — the facility ranking (§9.1) and the at-risk hotspots (§12.1) — are narrowed after they are cached, before the search and the paging, so each facility keeps its rank. The facility ranking lists every facility that has sent events, even one with none in the chosen protocol or range (inactive, unranked), so a Facility filter always finds its row. `/lookups/counties` (§14.6) lists the counties and `/lookups/facilities` (§14.2) gives each facility's county.
+
+Beyond the endpoints whose tables list `facilityId`, the scope also applies to `/intelligence/summary` (§3.3; the deliveries for the scope's patients), and to `/dashboard/compliance-summary` (§15.2). On `/dashboard/overview` it also narrows the active-facility count and the top and bottom facilities.
+
 ### 9.1 GET `/v1/insights/facilities/ranking`
 
 Facility leaderboard ranked by step compliance, deviation count, or event volume. Enables management oversight and targeted interventions.
@@ -1548,6 +1584,8 @@ Facility leaderboard ranked by step compliance, deviation count, or event volume
 | `limit` | Integer | `50` | Page size (at least 1) |
 | `cursor` | String | — | The offset of the page's first facility, as the previous page's `nextCursor` gave it; none for the first page. One that isn't a whole number starts at the top |
 | `search` | String | — | Only facilities whose name or ID contains it, ignoring case. Each keeps the rank it has in the whole ranking |
+| `facilityId` | String | — | Only that facility, which keeps its rank (see [Facility and County filters](#the-global-facility-and-county-filters)) |
+| `county` | String | — | Only the facilities of that county, each keeping its rank; applied before `search`. `facilityId` wins when both are sent |
 
 Each facility's figures cover the patients [counted under it](#which-facility-a-patient-counts-under), enrolled within `startDate`/`endDate`:
 
@@ -1621,6 +1659,7 @@ Most commonly deviated-from protocol steps, grouped by `actionId`. Identifies sy
 | `protocolDefinitionId` | UUID | — | Filter by protocol |
 | `deviationType` | String | — | Filter: `overdue`, `missed` |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Deviations detected after |
 | `endDate` | ISO 8601 | — | Deviations detected before |
 | `limit` | Integer | `20` | Page size (max 100) |
@@ -1666,6 +1705,7 @@ Percentage of `OVERDUE` steps that eventually reach `COMPLETED` (recovered) vs. 
 |-----------|------|---------|-------------|
 | `protocolDefinitionId` | UUID | — | Filter by protocol |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Deviations detected after |
 | `endDate` | ISO 8601 | — | Deviations detected before |
 
@@ -1719,6 +1759,7 @@ Percentage of `OVERDUE` steps that eventually reach `COMPLETED` (recovered) vs. 
 |-----------|------|---------|-------------|
 | `source` | String | — | Filter by source system |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | 30 days ago | Start of date range |
 | `endDate` | ISO 8601 | now | End of date range |
 
@@ -1767,12 +1808,14 @@ Concentration of `at_risk` and `non_compliant` patients by facility. Directs fie
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `protocolDefinitionId` | UUID | — | *(accepted, not applied)* |
+| `protocolDefinitionId` | UUID | — (every protocol) | Only that protocol's enrolments: a patient is counted from their steps in it |
 | `startDate` | ISO 8601 | — | Date range start |
 | `endDate` | ISO 8601 | — | Date range end |
 | `limit` | Integer | — | Page size (at least 1). Paging only when asked: with neither `limit` nor `cursor` the whole list comes back as one page |
 | `cursor` | String | — | The offset of the page's first facility, as the previous page's `nextCursor` gave it. With no `limit`, pages of 50 |
 | `search` | String | — | Only facilities whose name or ID contains it, ignoring case |
+| `facilityId` | String | — | Only that facility (see [Facility and County filters](#the-global-facility-and-county-filters)) |
+| `county` | String | — | Only the facilities of that county, applied before `search`; a facility with no county is left out. `facilityId` wins when both are sent |
 
 **Response: `200 OK`** — one row per facility that has at least one tracked patient ([counted under every facility ID that sent their events](#which-facility-a-patient-counts-under)), worst first: the most patients at risk or non-compliant, then the lowest on-track percentage, then `facilityId`. `pagination.total` is how many facilities the list holds after the search. `nameShared` is as in the facility ranking (§9.1).
 
@@ -1832,6 +1875,7 @@ Patients with deviations across multiple protocols or multiple steps within the 
 |-----------|------|---------|-------------|
 | `minDeviations` | Integer | `3` | Minimum deviation count to include |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `protocolDefinitionId` | UUID | — | Filter by protocol |
 | `startDate` | ISO 8601 | — | Deviations detected after |
 | `endDate` | ISO 8601 | — | Deviations detected before |
@@ -1894,6 +1938,7 @@ Ingestion pipeline status breakdown. Shows how many events were received, accept
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `source` | String | — | Filter by source system |
 | `startDate` | ISO 8601 | — | Filter by `received_at` start |
 | `endDate` | ISO 8601 | — | Filter by `received_at` end |
@@ -1937,6 +1982,7 @@ Rejection reason analytics — breakdown by `rejection_reason` (from `RejectionR
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `source` | String | — | Filter by source system |
 | `startDate` | ISO 8601 | — | Filter by `received_at` start |
 | `endDate` | ISO 8601 | — | Filter by `received_at` end |
@@ -2009,6 +2055,7 @@ Source data quality scorecard — per-source acceptance, rejection, and duplicat
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Filter by `received_at` start |
 | `endDate` | ISO 8601 | — | Filter by `received_at` end |
 
@@ -2056,6 +2103,7 @@ Detects events that were ACCEPTED by the Collector (published to Kafka) but neve
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility FOSA ID |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Filter by `received_at` start |
 | `endDate` | ISO 8601 | — | Filter by `received_at` end |
 
@@ -2121,7 +2169,7 @@ Returns all protocol definitions for use in dropdown filters.
 
 ### 14.2 GET `/v1/insights/lookups/facilities`
 
-Returns the facilities seen in event data, each with its ID and name, for facility selectors (the Compliance facility dropdown) and for labelling facility IDs (the Deviations pages). The name is resolved as described in [Facility names](#facility-names). The list is sorted by name (case-insensitive), then by ID.
+Returns the facilities seen in event data, each with its ID, name and `county`, for the header's Facility filter (narrowed to the chosen county) and for labelling facility IDs (the Deviations pages). The name is resolved as described in [Facility names](#facility-names); `county` is the facility's `district_name` in the `facility` table, trimmed, and is absent when it has none. The list is sorted by name (case-insensitive), then by ID.
 
 **Required Scope:** `dashboard:read`
 
@@ -2131,8 +2179,8 @@ Returns the facilities seen in event data, each with its ID and name, for facili
 {
   "data": [
     { "id": "FAC-HYE-003", "name": "FAC-HYE-003" },
-    { "id": "FAC-KGL-002", "name": "Kacyiru District Hospital" },
-    { "id": "FAC-KGL-001", "name": "Kicukiro Health Center" }
+    { "id": "FAC-KGL-002", "name": "Kacyiru District Hospital", "county": "Gasabo" },
+    { "id": "FAC-KGL-001", "name": "Kicukiro Health Center", "county": "Kicukiro" }
   ]
 }
 ```
@@ -2202,6 +2250,22 @@ Returns distinct patient IDs from protocol instances.
 
 ---
 
+### 14.6 GET `/v1/insights/lookups/counties`
+
+Returns the counties of the header's County filter: every distinct, non-blank `district_name` in the `facility` table, trimmed, sorted A to Z (case-insensitive). Filtering by one is described in [Facility and County filters](#the-global-facility-and-county-filters).
+
+**Required Scope:** `dashboard:read`
+
+**Response: `200 OK`**
+
+```json
+{
+  "data": ["Garissa County", "Wajir County"]
+}
+```
+
+---
+
 ## 15. Dashboard
 
 ### 15.1 GET `/v1/insights/dashboard/overview`
@@ -2215,6 +2279,7 @@ HIE transmission KPIs, deviation summary, and top/bottom 3 facilities by complia
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Start of date range |
 | `endDate` | ISO 8601 | — | End of date range |
 
@@ -2266,7 +2331,7 @@ HIE transmission KPIs, deviation summary, and top/bottom 3 facilities by complia
 
 ### 15.2 GET `/v1/insights/dashboard/compliance-summary`
 
-Patient/facility/practitioner compliance rollups for the Dashboard's metric-card rows. Unlike 15.1, this is **not scoped** by `facilityId`/`startDate`/`endDate` — it aggregates across the whole system.
+Patient/facility/practitioner compliance rollups for the Dashboard's metric-card rows, for the patients enrolled within `startDate`/`endDate`. The [Facility and County filters](#the-global-facility-and-county-filters) (`facilityId`, `county`) narrow it: the patients seen at a facility in the scope, the scope's facilities (as in the facility ranking) and its practitioners.
 
 **Required Scope:** `dashboard:read`
 
@@ -2315,6 +2380,8 @@ Deviations per hand-off: the protocol steps, configured in `cce.insights.handoff
 |-----------|------|----------|-------------|
 | `startDate` | ISO 8601 date-time | No | Hand-offs whose deadline (`due_date`) is on or after this time |
 | `endDate` | ISO 8601 date-time | No | Hand-offs whose deadline is on or before this time |
+| `facilityId` | String | No | Only the hand-offs of patients seen at that facility (see [Facility and County filters](#the-global-facility-and-county-filters)) |
+| `county` | String | No | Only the hand-offs of patients seen at a facility of that county; `facilityId` wins when both are sent |
 
 **Response: `200 OK`**: one entry per configured hand-off, in configuration order (zeros when it has none in the range).
 
@@ -2380,6 +2447,7 @@ Returns compliance summary aggregated across all protocols in a single call. Wit
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 | `startDate` | ISO 8601 | — | Count patients enrolled on or after this time (`enrolled_at`) |
 | `endDate` | ISO 8601 | — | Count patients enrolled on or before this time (`enrolled_at`) |
 
@@ -2435,6 +2503,7 @@ Rank practitioners by step compliance, patients served or event volume, or list 
 | `startDate` | ISO 8601 | — | Start of date range |
 | `endDate` | ISO 8601 | — | End of date range |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 
 **Response: `200 OK`**
 
@@ -2532,6 +2601,7 @@ Returns intelligence delivery summary including total deviations, active intelli
 | `startDate` | ISO 8601 | — | Start of date range |
 | `endDate` | ISO 8601 | — | End of date range |
 | `facilityId` | String | — | Filter by facility |
+| `county` | String | — | Filter by county: every facility whose county this is (see [Facility and County filters](#the-global-facility-and-county-filters)); `facilityId` wins when both are sent |
 
 **Response: `200 OK`**
 

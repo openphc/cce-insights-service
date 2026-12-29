@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.service;
 
+import org.openphc.cce.insights.domain.repository.FacilityScope;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.domain.repository.DeviationRepository;
 import org.openphc.cce.insights.domain.repository.InboundEventRepository;
@@ -41,7 +42,7 @@ public class DashboardService {
                 "ebuzima-direct", facilityId, startDate, endDate);
 
         long activeFacilities = inboundEventRepository.countDistinctActiveFacilities(
-                startDate, endDate);
+                startDate, endDate, facilityId);
 
         // Total events from ebuzima source (HIE event count for Data Flow Validation)
         long hieEventCount = inboundEventRepository.countEventsBySource(
@@ -66,10 +67,9 @@ public class DashboardService {
 
         // Top 3 and Bottom 3 facilities by compliance rate. Rankings list the scored facilities
         // first, so dropping the rest leaves only facilities with steps to score.
-        List<FacilityRankingDto> topFacilities = scoredOnly(facilityRankingService.getRankings(
-                startDate, endDate, "complianceRate", "desc", 3, null));
-        List<FacilityRankingDto> bottomFacilities = scoredOnly(facilityRankingService.getRankings(
-                startDate, endDate, "complianceRate", "asc", 3, null));
+        // Only the facilities in the facility scope (FacilityScope) take part.
+        List<FacilityRankingDto> topFacilities = firstThreeScored(startDate, endDate, "desc", facilityId);
+        List<FacilityRankingDto> bottomFacilities = firstThreeScored(startDate, endDate, "asc", facilityId);
 
         // Enrich facility rankings with HIE patient counts
         enrichFacilitiesWithHIE(topFacilities, facilityHIEPatients);
@@ -91,13 +91,15 @@ public class DashboardService {
     /**
      * Compliance headline for the patients enrolled within [startDate, endDate] (clinical
      * enrolled_at — same cohort as the compliance summary); facility and practitioner bands come
-     * from their rankings over the same window. A null bound is open.
+     * from their rankings over the same window. A null bound is open. {@code facilityId} is a
+     * {@link FacilityScope}: the patients seen there, its facilities and its practitioners.
      */
-    @Cacheable(value = "metrics", key = "'dashboard-compliance-summary-' + #startDate + '-' + #endDate")
-    public DashboardComplianceSummaryDto getComplianceSummary(OffsetDateTime startDate, OffsetDateTime endDate) {
+    @Cacheable(value = "metrics", key = "'dashboard-compliance-summary-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
+    public DashboardComplianceSummaryDto getComplianceSummary(OffsetDateTime startDate, OffsetDateTime endDate,
+                                                              String facilityId) {
         // Patient compliance
-        long totalPatients = protocolInstanceRepository.countDistinctPatientsEnrolledWithin(startDate, endDate);
-        long patientsWithDeviations = deviationRepository.countDistinctPatientsWithDeviations(startDate, endDate);
+        long totalPatients = protocolInstanceRepository.countDistinctPatientsEnrolledWithin(startDate, endDate, facilityId);
+        long patientsWithDeviations = deviationRepository.countDistinctPatientsWithDeviations(startDate, endDate, facilityId);
         long compliantPatients = totalPatients - patientsWithDeviations;
         double patientComplianceRate = totalPatients > 0
                 ? Math.round((double) compliantPatients / totalPatients * 1000.0) / 10.0
@@ -106,7 +108,9 @@ public class DashboardService {
         // Facility compliance — get all facilities (large limit). The total counts every known
         // facility; the compliance bands only count scored ones: active, with steps to score.
         List<FacilityRankingDto> allFacilities = facilityRankingService.getRankings(
-                startDate, endDate, "complianceRate", "desc", 1000, null);
+                startDate, endDate, "complianceRate", "desc", 1000, null).stream()
+                .filter(f -> FacilityScope.includes(facilityId, f.getFacilityId(), f.getDistrictName()))
+                .toList();
         long totalFacilities = allFacilities.size();
         long activeFacilityCount = activeOnly(allFacilities).size();
         List<FacilityRankingDto> scoredFacilities = scoredOnly(allFacilities);
@@ -122,7 +126,7 @@ public class DashboardService {
 
         // Practitioner compliance — get all practitioners (large limit)
         List<PractitionerRankingDto> allPractitioners = practitionerRankingService.getRankings(
-                "complianceRate", "desc", 1000, startDate, endDate, null, null);
+                "complianceRate", "desc", 1000, startDate, endDate, facilityId, null);
         long totalPractitioners = allPractitioners.size();
         // The bands only count practitioners with steps to score
         List<PractitionerRankingDto> scoredPractitioners = allPractitioners.stream()
@@ -168,6 +172,16 @@ public class DashboardService {
     }
 
     /** Active facilities with steps to score; one with no steps has no compliance rate. */
+    /** The first three facilities of the compliance ranking in {@code order} within the scope, scored ones only. */
+    private List<FacilityRankingDto> firstThreeScored(OffsetDateTime startDate, OffsetDateTime endDate,
+                                                      String order, String facilityId) {
+        return scoredOnly(facilityRankingService.getFullRanking(startDate, endDate, "complianceRate", order, null)
+                .stream()
+                .filter(f -> FacilityScope.includes(facilityId, f.getFacilityId(), f.getDistrictName()))
+                .limit(3)
+                .toList());
+    }
+
     private static List<FacilityRankingDto> scoredOnly(List<FacilityRankingDto> facilities) {
         return facilities.stream()
                 .filter(f -> f.isActive() && f.getComplianceRate() != null)
