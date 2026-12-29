@@ -42,7 +42,7 @@ class StepInstanceRepositoryImplTest {
                 .contains("pi.enrolled_at <= parseDateTime64BestEffort(?)")
                 .contains("pi.protocol_definition_id = toUUID(?)")
                 .contains("pi.patient_id IN (SELECT subject FROM inbound_event_logs WHERE subject != '' AND facility_id != ''"
-                        + " AND status != 'RECEIVED' AND facility_id = ?)"));
+                        + " AND status != 'RECEIVED' AND (facility_id = ?))"));
         assertThat(bindings.get(0)).containsExactly(start.toString(), end.toString(), protocol.toString(), "FAC-1");
     }
 
@@ -68,5 +68,18 @@ class StepInstanceRepositoryImplTest {
         assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
                 .doesNotContain("protocol_definition_id = toUUID")
                 .doesNotContain("inbound_event_logs"));
+    }
+
+    @Test
+    void hotspotsCountOneProtocolsEnrolmentsWhenOneIsChosen() {
+        UUID protocol = UUID.randomUUID();
+
+        steps.findAtRiskHotspotCounts(protocol, null, null);
+        steps.findAtRiskHotspotCounts(null, null, null);
+
+        assertThat(sql).hasSize(2);
+        assertThat(sql.get(0)).contains("pi.protocol_definition_id = toUUID(?)");
+        assertThat(bindings.get(0)).contains(protocol.toString());
+        assertThat(sql.get(1)).doesNotContain("protocol_definition_id");
     }
 }

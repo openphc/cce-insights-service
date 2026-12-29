@@ -277,7 +277,7 @@ public class DeviationRepositoryImpl
 
     @Override
     public List<Object[]> findDeviationsByAction(UUID protocolDefId, OffsetDateTime startDate,
-                                                  OffsetDateTime endDate) {
+                                                  OffsetDateTime endDate, String facilityId) {
         String pid = uuid(protocolDefId);
         var d  = deviationsWithOccurrence("d");
         var si = finalAs(STEP_INSTANCES, "si");
@@ -301,6 +301,7 @@ public class DeviationRepositoryImpl
                           "toUUIDOrNull(?) IS NULL OR pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() +
                           " = toUUIDOrNull(?)", pid, pid))
                   .and(occurredWithin(startDate, endDate))
+                  .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                   .groupBy(
                           DSL.field("si." + STEP_INSTANCES.ACTION_ID.getName()),
                           DSL.field("pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName()),
@@ -315,7 +316,7 @@ public class DeviationRepositoryImpl
 
     @Override
     public List<Object[]> findResolutionRate(UUID protocolDefId, OffsetDateTime startDate,
-                                             OffsetDateTime endDate) {
+                                             OffsetDateTime endDate, String facilityId) {
         String pid = uuid(protocolDefId);
         var d  = deviationsWithOccurrence("d");
         var si = finalAs(STEP_INSTANCES, "si");
@@ -325,6 +326,12 @@ public class DeviationRepositoryImpl
                             .from(DSL.table(DSL.sql(PROTOCOL_INSTANCES.getName() + finalClause())))
                             .where(DSL.condition(
                                     PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUIDOrNull(?)", pid));
+        // The facility scope, through the enrolment's patient; none when every facility counts.
+        Condition atScope = facilityId == null || facilityId.isEmpty() ? DSL.noCondition()
+                : DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID).in(
+                        dsl.select(DSL.field("id"))
+                           .from(DSL.table(DSL.sql(PROTOCOL_INSTANCES.getName() + finalClause())))
+                           .where(seenAtFacility(PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId)));
 
         return dsl.select(
                     DSL.field("countIf(si." + STEP_INSTANCES.STEP_STATUS.getName() + " = 'COMPLETED')", Long.class).as("resolved_count"),
@@ -343,6 +350,7 @@ public class DeviationRepositoryImpl
                   .and(DSL.condition("toUUIDOrNull(?) IS NULL", pid)
                       .or(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID).in(piSubquery)))
                   .and(occurredWithin(startDate, endDate))
+                  .and(atScope)
                   .fetch()
                   .map(r -> new Object[]{r.value1(), r.value2(), r.value3(), r.value4()});
     }
@@ -436,7 +444,7 @@ public class DeviationRepositoryImpl
     }
 
     @Override
-    public long countDistinctPatientsWithDeviations(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public long countDistinctPatientsWithDeviations(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         var d  = deviationsWithInstance("d");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
 
@@ -448,6 +456,7 @@ public class DeviationRepositoryImpl
                     .join(pi).on(DSL.condition(
                             "d." + DEV_PROTOCOL_INSTANCE_ID + " = pi.id"))
                     .where(enrolledWithin(startDate, endDate))
+                    .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                     .fetchOne(0, Long.class);
         return r != null ? r : 0L;
     }

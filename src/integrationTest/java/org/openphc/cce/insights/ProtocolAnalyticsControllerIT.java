@@ -50,7 +50,7 @@ class ProtocolAnalyticsControllerIT extends AbstractIntegrationTest {
                                 .build()))
                         .build());
 
-        when(protocolAnalyticsService.getCompletionFunnel(eq(PROTOCOL_ID), any(), any()))
+        when(protocolAnalyticsService.getCompletionFunnel(eq(PROTOCOL_ID), any(), any(), any()))
                 .thenReturn(CompletionFunnelDto.builder()
                         .protocolDefinitionId(PROTOCOL_ID)
                         .protocolCanonical("http://example.org/anc|1.0")
@@ -60,7 +60,7 @@ class ProtocolAnalyticsControllerIT extends AbstractIntegrationTest {
                                 .completedCount(2).completionRate(0.67).dropOffRate(0.33).build()))
                         .build());
 
-        when(protocolAnalyticsService.getOutcomeDistribution(eq(PROTOCOL_ID), any(), any()))
+        when(protocolAnalyticsService.getOutcomeDistribution(eq(PROTOCOL_ID), any(), any(), any()))
                 .thenReturn(OutcomeDistributionDto.builder()
                         .protocolDefinitionId(PROTOCOL_ID)
                         .protocolCanonical("http://example.org/anc|1.0")
@@ -69,7 +69,7 @@ class ProtocolAnalyticsControllerIT extends AbstractIntegrationTest {
                                 .count(3).percentage(100.0).build()))
                         .build());
 
-        when(protocolAnalyticsService.getEnrollmentTrends(eq(PROTOCOL_ID), eq("monthly"), any(), any()))
+        when(protocolAnalyticsService.getEnrollmentTrends(eq(PROTOCOL_ID), eq("monthly"), any(), any(), any()))
                 .thenReturn(EnrollmentTrendDto.builder()
                         .protocolDefinitionId(PROTOCOL_ID)
                         .interval("monthly")

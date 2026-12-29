@@ -36,7 +36,9 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
     List<Object[]> findGroupInstanceProgress(UUID protocolDefId, String facilityId,
                                              OffsetDateTime startDate, OffsetDateTime endDate);
 
-    List<Object[]> findCompletionFunnel(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate);
+    /** Per action: patients who reached it and completed it, of the patients seen at a facility in the {@link FacilityScope} (null: all). */
+    List<Object[]> findCompletionFunnel(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate,
+                                        String facilityId);
 
     List<Object[]> findStepComplianceByFacility(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate);
 
@@ -76,7 +78,7 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
      * hundred ids (ClickHouse HTTP transport rejected the request — Code: 62, transport error: 400).
      * Returns one row per facility: [facilityId, nonCompliantCount, atRiskCount, onTrackCount].
      */
-    List<Object[]> findAtRiskHotspotCounts(OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> findAtRiskHotspotCounts(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate);
 
     // Returns one row per protocol: [protocolDefinitionId, protocolCanonical, enrollments, totalSteps, completedSteps]
     List<Object[]> findProtocolStepMetricsByFacility(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate);
@@ -95,5 +97,5 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
 
     // Returns single row: [totalReceived, totalVerified] — completed counts for the
     // consent-request and consent-verification steps, across all protocols.
-    Object[] aggregateConsentMetrics(OffsetDateTime startDate, OffsetDateTime endDate);
+    Object[] aggregateConsentMetrics(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 }

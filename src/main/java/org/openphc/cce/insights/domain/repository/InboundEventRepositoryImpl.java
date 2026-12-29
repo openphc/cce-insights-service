@@ -75,26 +75,26 @@ public class InboundEventRepositoryImpl
                                                       OffsetDateTime startDate,
                                                       OffsetDateTime endDate) {
         String src = str(source);
-        String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         Long r = dsl.select(DSL.field("uniq(iel." + INBOUND_EVENT_LOGS.SUBJECT.getName() + ")", Long.class))
                     .from(iel)
                     .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
                     .and(DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()).ne(""))
                     .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
-                    .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                    .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                     .and(eventTimeWithin("iel", startDate, endDate))
                     .fetchOne(0, Long.class);
         return r != null ? r : 0L;
     }
 
     @Override
-    public long countDistinctActiveFacilities(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public long countDistinctActiveFacilities(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         Long r = dsl.select(DSL.field("uniq(iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + ")", Long.class))
                     .from(iel)
                     .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
                     .and(DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()).ne(""))
+                    .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                     .and(eventTimeWithin("iel", startDate, endDate))
                     .fetchOne(0, Long.class);
         return r != null ? r : 0L;
@@ -104,12 +104,11 @@ public class InboundEventRepositoryImpl
     public long countEventsBySource(String source, String facilityId,
                                      OffsetDateTime startDate, OffsetDateTime endDate) {
         String src = str(source);
-        String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         Long r = dsl.select(DSL.field("count()", Long.class))
                     .from(iel)
                     .where(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
-                    .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                    .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                     .and(eventTimeWithin("iel", startDate, endDate))
                     .fetchOne(0, Long.class);
         return r != null ? r : 0L;
@@ -139,14 +138,13 @@ public class InboundEventRepositoryImpl
     @Override
     public List<Object[]> countByStatus(String facilityId, String source,
                                          OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         String src = str(source);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()),
                     DSL.field("count()", Long.class))
                   .from(iel)
-                  .where(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .where(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(DSL.condition(
                           "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
@@ -162,7 +160,6 @@ public class InboundEventRepositoryImpl
     @Override
     public List<Object[]> countByRejectionReason(String facilityId, String source,
                                                    OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         String src = str(source);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -171,7 +168,7 @@ public class InboundEventRepositoryImpl
                   .from(iel)
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("REJECTED"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.REJECTION_REASON.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(DSL.condition(
                           "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
@@ -188,7 +185,6 @@ public class InboundEventRepositoryImpl
     @Override
     public List<Object[]> findIngestionTrends(String interval, String facilityId, String source,
                                                OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         String src = str(source);
         String periodExpr = dateTruncExpr(interval, "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName());
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
@@ -197,7 +193,7 @@ public class InboundEventRepositoryImpl
                     DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()),
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(iel)
-                  .where(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .where(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(DSL.condition(
                           "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
@@ -230,7 +226,6 @@ public class InboundEventRepositoryImpl
     }
 
     private List<Object[]> countBySourceAndStatus(String facilityId, Condition timeRange) {
-        String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
@@ -238,7 +233,7 @@ public class InboundEventRepositoryImpl
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(iel)
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(timeRange)
                   .groupBy(
                           DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
@@ -254,7 +249,6 @@ public class InboundEventRepositoryImpl
     public List<Object[]> countBySourceAndRejectionReason(String facilityId,
                                                            OffsetDateTime startDate,
                                                            OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
@@ -264,7 +258,7 @@ public class InboundEventRepositoryImpl
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("REJECTED"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()).ne(""))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.REJECTION_REASON.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition(
                           "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
                           dtStart(startDate)))
@@ -296,7 +290,6 @@ public class InboundEventRepositoryImpl
     @Override
     public List<Object[]> findPipelineLossBySource(String facilityId,
                                                      OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
@@ -304,7 +297,7 @@ public class InboundEventRepositoryImpl
                   .from(iel)
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
                   .and(notSeenByMatcher())
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition(
                           "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
                           dtStart(startDate)))
@@ -319,13 +312,12 @@ public class InboundEventRepositoryImpl
 
     @Override
     public long countPipelineLoss(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         Long r = dsl.select(DSL.field("count()", Long.class))
                     .from(iel)
                     .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
                     .and(notSeenByMatcher())
-                    .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                    .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                     .and(DSL.condition(
                             "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
                             dtStart(startDate)))
@@ -338,12 +330,11 @@ public class InboundEventRepositoryImpl
 
     @Override
     public long countAccepted(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         Long r = dsl.select(DSL.field("count()", Long.class))
                     .from(iel)
                     .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).eq("ACCEPTED"))
-                    .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                    .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                     .and(DSL.condition(
                             "iel." + INBOUND_EVENT_LOGS.RECEIVED_AT.getName() + " >= parseDateTime64BestEffort(?)",
                             dtStart(startDate)))
@@ -358,7 +349,6 @@ public class InboundEventRepositoryImpl
     public List<Object[]> findOverlappingEvents(String sourceA, String sourceB, long windowSeconds,
                                                   String facilityId,
                                                   OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var a = finalAs(INBOUND_EVENT_LOGS, "a");
         var b = finalAs(INBOUND_EVENT_LOGS, "b");
         return dsl.select(
@@ -373,7 +363,7 @@ public class InboundEventRepositoryImpl
                   .and(DSL.field("a." + INBOUND_EVENT_LOGS.STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("b." + INBOUND_EVENT_LOGS.STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.condition("a.event_time IS NOT NULL AND b.event_time IS NOT NULL"))
-                  .and(DSL.condition("? = '' OR a." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("a." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(eventTimeWithin("a", startDate, endDate))
                   .groupBy(DSL.field("a.resource_type"))
                   .orderBy(DSL.field("event_count").desc())
@@ -385,7 +375,6 @@ public class InboundEventRepositoryImpl
     public List<Object[]> findUniqueToSource(String source, String otherSource, long windowSeconds,
                                                String facilityId,
                                                OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var a = finalAs(INBOUND_EVENT_LOGS, "a");
         var b = finalAs(INBOUND_EVENT_LOGS, "b");
         // Correlated NOT EXISTS subquery: events in `source` with no match in `otherSource` within window
@@ -405,7 +394,7 @@ public class InboundEventRepositoryImpl
                   .where(DSL.field("a." + INBOUND_EVENT_LOGS.SOURCE.getName()).eq(source))
                   .and(DSL.field("a." + INBOUND_EVENT_LOGS.STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.condition("a.event_time IS NOT NULL"))
-                  .and(DSL.condition("? = '' OR a." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("a." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(eventTimeWithin("a", startDate, endDate))
                   .and(DSL.notExists(notExistsSubquery))
                   .groupBy(DSL.field("a.resource_type"))
@@ -419,7 +408,6 @@ public class InboundEventRepositoryImpl
                                                        String facilityId,
                                                        OffsetDateTime startDate, OffsetDateTime endDate,
                                                        int limit) {
-        String fid = str(facilityId);
         var a = finalAs(INBOUND_EVENT_LOGS, "a");
         var b = finalAs(INBOUND_EVENT_LOGS, "b");
         return dsl.select(
@@ -439,7 +427,7 @@ public class InboundEventRepositoryImpl
                   .and(DSL.field("a." + INBOUND_EVENT_LOGS.STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("b." + INBOUND_EVENT_LOGS.STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.condition("a.event_time IS NOT NULL AND b.event_time IS NOT NULL"))
-                  .and(DSL.condition("? = '' OR a." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("a." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(eventTimeWithin("a", startDate, endDate))
                   .orderBy(DSL.field("a.event_time").desc())
                   .limit(limit)
@@ -454,7 +442,6 @@ public class InboundEventRepositoryImpl
     @Override
     public List<Object[]> findEventTrends(String interval, String facilityId, String source, String resourceType,
                                            OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         String src = str(source);
         String rt  = str(resourceType);
         String periodExpr = dateTruncExpr(interval, "iel." + INBOUND_EVENT_LOGS.EVENT_TIME.getName());
@@ -466,7 +453,7 @@ public class InboundEventRepositoryImpl
                   .from(iel)
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName() + " = ?", rt, rt))
                   .and(eventTimeWithin("iel", startDate, endDate))
@@ -480,14 +467,13 @@ public class InboundEventRepositoryImpl
 
     @Override
     public List<Object[]> countBySource(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
                     DSL.field("count()", Long.class).as("cnt"))
                   .from(iel)
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()))
                   .orderBy(DSL.field("cnt").desc())

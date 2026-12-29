@@ -128,7 +128,7 @@ class PatientComplianceCategoryTest {
 
             when(protocolDefinitionRepository.findById(protocolDefinitionId))
                     .thenReturn(Optional.of(mock(ProtocolDefinition.class)));
-            when(protocolInstanceRepository.findByProtocolDefinitionId(eq(protocolDefinitionId), any(), any(), any()))
+            when(protocolInstanceRepository.findByProtocolDefinitionId(eq(protocolDefinitionId), any(), any(), any(), any()))
                     .thenReturn(new PageImpl<>(List.of(firstPatient, secondPatient, patientWithOrderViolation)));
             when(stepInstanceRepository.findByProtocolInstanceIdIn(anyList())).thenReturn(allSteps);
             when(deviationRepository.countDeviationsByProtocolInstanceIdIn(anyList()))
@@ -140,7 +140,7 @@ class PatientComplianceCategoryTest {
             givenThreePatientsOneWithAnOrderViolation();
 
             List<PatientComplianceDto> patients = complianceSummaryService.getProtocolPatients(
-                    protocolDefinitionId, null, null, null, null, 50, 0);
+                    protocolDefinitionId, null, null, null, null, null, 50, 0);
 
             assertThat(patients)
                     .extracting(PatientComplianceDto::getPatientId, PatientComplianceDto::getComplianceCategory,
@@ -156,9 +156,9 @@ class PatientComplianceCategoryTest {
             givenThreePatientsOneWithAnOrderViolation();
 
             List<PatientComplianceDto> compliantPatients = complianceSummaryService.getProtocolPatients(
-                    protocolDefinitionId, "on_track", null, null, null, 50, 0);
+                    protocolDefinitionId, "on_track", null, null, null, null, 50, 0);
             List<PatientComplianceDto> nonCompliantPatients = complianceSummaryService.getProtocolPatients(
-                    protocolDefinitionId, "non_compliant", null, null, null, 50, 0);
+                    protocolDefinitionId, "non_compliant", null, null, null, null, 50, 0);
 
             assertThat(compliantPatients).extracting(PatientComplianceDto::getPatientId)
                     .containsExactly("KE-SHRP-FIRST", "KE-SHRP-SECOND");
@@ -199,9 +199,9 @@ class PatientComplianceCategoryTest {
 
             when(protocolDefinitionRepository.findById(protocolDefinitionId))
                     .thenReturn(Optional.of(mock(ProtocolDefinition.class)));
-            when(protocolInstanceRepository.findByProtocolDefinitionId(eq(protocolDefinitionId), any(), any(), any()))
+            when(protocolInstanceRepository.findByProtocolDefinitionId(eq(protocolDefinitionId), any(), any(), any(), any()))
                     .thenAnswer(call -> {
-                        Pageable pageable = call.getArgument(3);
+                        Pageable pageable = call.getArgument(4);
                         int from = (int) Math.min(pageable.getOffset(), count);
                         int to = Math.min(from + pageable.getPageSize(), count);
                         return new PageImpl<>(cohort.subList(from, to), pageable, count);
@@ -216,7 +216,7 @@ class PatientComplianceCategoryTest {
 
         private List<String> page(String status, int limit, int offset) {
             return complianceSummaryService.getProtocolPatients(
-                            protocolDefinitionId, status, null, null, null, limit, offset)
+                            protocolDefinitionId, status, null, null, null, null, limit, offset)
                     .stream().map(PatientComplianceDto::getPatientId).toList();
         }
 
