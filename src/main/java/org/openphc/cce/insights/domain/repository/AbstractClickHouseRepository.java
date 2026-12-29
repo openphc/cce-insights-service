@@ -311,14 +311,34 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
     }
 
     /**
-     * Keeps the rows whose {@code patientIdColumn} is a patient seen at {@code facilityId}, as
-     * {@link #patientFacilities} defines it; a null or empty facility ID keeps every row. A
-     * sub-select, not a join, so a patient seen at several facility IDs still counts once.
+     * Keeps the rows whose facility ID {@code facilityColumn} is in the {@link FacilityScope}
+     * {@code facilityId}: that one facility ID, every facility of a county in the {@code facility}
+     * reference table, or every facility with no county there. Null or empty keeps every row. Values are bound with {@code ?}.
      */
-    protected static Condition seenAtFacility(String patientIdColumn, String facilityId) {
+    protected Condition atFacility(String facilityColumn, String facilityId) {
+        if (facilityId == null || facilityId.isEmpty()) return DSL.noCondition();
+        String county = FacilityScope.county(facilityId);
+        if (county == null) return DSL.condition(facilityColumn + " = ?", facilityId);
+        if (FacilityScope.NO_COUNTY.equals(county)) {
+            // No county: not in the facility table, or there with a blank district.
+            return DSL.condition(facilityColumn + " NOT IN (SELECT fac.facility_id FROM {0}"
+                    + " WHERE fac.facility_id != '' AND trimBoth(fac.district_name) != '')", facilityFinal("fac"));
+        }
+        return DSL.condition(facilityColumn + " IN (SELECT fac.facility_id FROM {0}"
+                        + " WHERE fac.facility_id != '' AND lowerUTF8(trimBoth(fac.district_name)) = lowerUTF8({1}))",
+                facilityFinal("fac"), DSL.val(county));
+    }
+
+    /**
+     * Keeps the rows whose {@code patientIdColumn} is a patient seen at a facility in the
+     * {@link FacilityScope} {@code facilityId}, as {@link #patientFacilities} defines it; null or
+     * empty keeps every row. A sub-select, not a join, so a patient seen at several facility IDs
+     * still counts once.
+     */
+    protected Condition seenAtFacility(String patientIdColumn, String facilityId) {
         if (facilityId == null || facilityId.isEmpty()) return DSL.noCondition();
         return DSL.condition(patientIdColumn + " IN (SELECT " + INBOUND_EVENT_LOGS.SUBJECT.getName()
-                + FACILITY_EVENTS + " AND " + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?)", facilityId);
+                + FACILITY_EVENTS + " AND {0})", atFacility(INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId));
     }
 
     /**
@@ -327,11 +347,11 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
      * <ul>
      *   <li>enrolled_at within [startDate, endDate], as {@link #enrolledWithin};</li>
      *   <li>one protocol (null: every protocol);</li>
-     *   <li>the patients seen at one facility ID, as {@link #seenAtFacility} (null or empty: every facility).</li>
+     *   <li>the patients seen at a facility in the scope, as {@link #seenAtFacility} (null or empty: every facility).</li>
      * </ul>
      * Every value is bound with {@code ?}.
      */
-    protected static Condition inComplianceExport(UUID protocolDefinitionId, String facilityId,
+    protected Condition inComplianceExport(UUID protocolDefinitionId, String facilityId,
                                                   OffsetDateTime startDate, OffsetDateTime endDate) {
         Condition condition = enrolledWithin(startDate, endDate);
         if (protocolDefinitionId != null) {

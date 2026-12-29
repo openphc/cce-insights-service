@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.web.controller;
 
+import org.openphc.cce.insights.domain.repository.FacilityScope;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.ComplianceSummaryService;
 import org.openphc.cce.insights.web.dto.ApiResponse;
@@ -24,10 +25,12 @@ public class ComplianceSummaryController {
     @GetMapping("/protocols/compliance-summary")
     public ResponseEntity<ApiResponse<ComplianceSummaryDto>> getAllProtocolsComplianceSummary(
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
+        String scope = FacilityScope.of(facilityId, county);
         ComplianceSummaryDto summary = complianceSummaryService.getAllProtocolsComplianceSummary(
-                facilityId, startDate, endDate);
+                scope, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(summary));
     }
 
@@ -35,10 +38,12 @@ public class ComplianceSummaryController {
     public ResponseEntity<ApiResponse<ComplianceSummaryDto>> getProtocolComplianceSummary(
             @PathVariable UUID protocolDefinitionId,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
+        String scope = FacilityScope.of(facilityId, county);
         ComplianceSummaryDto summary = complianceSummaryService.getProtocolComplianceSummary(
-                protocolDefinitionId, facilityId, startDate, endDate);
+                protocolDefinitionId, scope, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(summary));
     }
 
@@ -58,17 +63,19 @@ public class ComplianceSummaryController {
             @PathVariable UUID protocolDefinitionId,
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) String patientId,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
             @RequestParam(defaultValue = "20") int limit,
             @RequestParam(required = false) String cursor) {
+        String scope = FacilityScope.of(facilityId, county);
         int offset = 0;
         if (cursor != null && !cursor.isEmpty()) {
             try { offset = Integer.parseInt(cursor); } catch (NumberFormatException ignored) {}
         }
         var result = complianceSummaryService.getProtocolPatients(
-                protocolDefinitionId, status, patientId, startDate, endDate, limit, offset);
+                protocolDefinitionId, status, patientId, startDate, endDate, scope, limit, offset);
         String nextCursor = result.size() == limit ? String.valueOf(offset + limit) : null;
         var pagination = PaginationDto.builder()
                 .limit(limit)

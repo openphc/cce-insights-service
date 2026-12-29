@@ -144,10 +144,11 @@ public class EventVolumeService {
         return total > 0 ? Math.round(count * 1000.0 / total) / 10.0 : 0.0;
     }
 
-    @Cacheable(value = "metrics", key = "'vol-facility-' + #resourceType + '-' + #startDate + '-' + #endDate")
+    @Cacheable(value = "metrics", key = "'vol-facility-' + #resourceType + '-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
     public List<FacilityEventCountDto> getByFacility(String resourceType,
-                                                     OffsetDateTime startDate, OffsetDateTime endDate) {
-        List<Object[]> rows = matcherEventLogRepository.countByFacility(null, null, resourceType, startDate, endDate);
+                                                     OffsetDateTime startDate, OffsetDateTime endDate,
+                                                     String facilityId) {
+        List<Object[]> rows = matcherEventLogRepository.countByFacility(facilityId, null, resourceType, startDate, endDate);
         // rows: [facility_id, resource_type, count] — aggregate by facility. Sorted by facility id, the
         // order the endpoint pages in (facility ids are unique, so the order is total).
         Map<String, List<Object[]>> grouped = new TreeMap<>();

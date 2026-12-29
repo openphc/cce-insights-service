@@ -232,16 +232,17 @@ public class ProtocolAnalyticsService {
     }
 
     /** Step completion funnel of one protocol for the patients enrolled within [startDate, endDate]. */
-    @Cacheable(value = "analytics", key = "'funnel-' + #protocolDefinitionId + '-' + #startDate + '-' + #endDate")
+    @Cacheable(value = "analytics", key = "'funnel-' + #protocolDefinitionId + '-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
     public CompletionFunnelDto getCompletionFunnel(UUID protocolDefinitionId,
-                                                   OffsetDateTime startDate, OffsetDateTime endDate) {
+                                                   OffsetDateTime startDate, OffsetDateTime endDate,
+                                                   String facilityId) {
         ProtocolDefinition pd = protocolDefinitionRepository.findById(protocolDefinitionId)
                 .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
-        List<Object[]> rows = stepInstanceRepository.findCompletionFunnel(protocolDefinitionId, startDate, endDate);
+        List<Object[]> rows = stepInstanceRepository.findCompletionFunnel(protocolDefinitionId, startDate, endDate, facilityId);
         long totalEnrollments = protocolInstanceRepository
-                .countByProtocolDefinitionIdGroupByStatus(protocolDefinitionId, startDate, endDate)
+                .countByProtocolDefinitionIdGroupByStatus(protocolDefinitionId, startDate, endDate, facilityId)
                 .stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
 
         List<CompletionFunnelDto.FunnelStep> funnel = new ArrayList<>();
@@ -271,15 +272,16 @@ public class ProtocolAnalyticsService {
     }
 
     /** Outcome (status) distribution of one protocol's enrolments within [startDate, endDate]. */
-    @Cacheable(value = "analytics", key = "'outcome-' + #protocolDefinitionId + '-' + #startDate + '-' + #endDate")
+    @Cacheable(value = "analytics", key = "'outcome-' + #protocolDefinitionId + '-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
     public OutcomeDistributionDto getOutcomeDistribution(UUID protocolDefinitionId,
-                                                         OffsetDateTime startDate, OffsetDateTime endDate) {
+                                                         OffsetDateTime startDate, OffsetDateTime endDate,
+                                                         String facilityId) {
         ProtocolDefinition pd = protocolDefinitionRepository.findById(protocolDefinitionId)
                 .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         List<Object[]> rows = protocolInstanceRepository.countByProtocolDefinitionIdGroupByStatus(
-                protocolDefinitionId, startDate, endDate);
+                protocolDefinitionId, startDate, endDate, facilityId);
         long total = rows.stream().mapToLong(r -> ((Number) r[1]).longValue()).sum();
 
         Map<String, OutcomeDistributionDto.StatusCount> distribution = new LinkedHashMap<>();
@@ -299,16 +301,17 @@ public class ProtocolAnalyticsService {
                 .build();
     }
 
-    @Cacheable(value = "analytics", key = "'enrollment-' + #protocolDefinitionId + '-' + #interval + '-' + #startDate + '-' + #endDate")
+    @Cacheable(value = "analytics", key = "'enrollment-' + #protocolDefinitionId + '-' + #interval + '-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
     public EnrollmentTrendDto getEnrollmentTrends(UUID protocolDefinitionId, String interval,
-                                                   OffsetDateTime startDate, OffsetDateTime endDate) {
+                                                   OffsetDateTime startDate, OffsetDateTime endDate,
+                                                   String facilityId) {
         protocolDefinitionRepository.findById(protocolDefinitionId)
                 .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
 
         String dbInterval = DateUtil.mapInterval(interval);
         List<Object[]> rows = protocolInstanceRepository.findEnrollmentTrends(
-                protocolDefinitionId, dbInterval, startDate, endDate);
+                protocolDefinitionId, dbInterval, startDate, endDate, facilityId);
 
         List<EnrollmentTrendDto.TrendPoint> trends = rows.stream().map(row ->
                 EnrollmentTrendDto.TrendPoint.builder()

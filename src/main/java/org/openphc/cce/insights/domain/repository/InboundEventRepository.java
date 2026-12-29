@@ -13,7 +13,7 @@ public interface InboundEventRepository extends ReadOnlyRepository<InboundEvent,
     long countDistinctPatientSubjectsBySource(String source, String facilityId,
                                               OffsetDateTime startDate, OffsetDateTime endDate);
 
-    long countDistinctActiveFacilities(OffsetDateTime startDate, OffsetDateTime endDate);
+    long countDistinctActiveFacilities(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
     long countEventsBySource(String source, String facilityId,
                              OffsetDateTime startDate, OffsetDateTime endDate);

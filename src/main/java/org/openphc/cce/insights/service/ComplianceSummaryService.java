@@ -149,10 +149,10 @@ public class ComplianceSummaryService {
     /** Enrolments read per query when the patient list is filtered by compliance category. */
     static final int STATUS_FILTER_BATCH_SIZE = 500;
 
-    @Cacheable(value = "analytics", key = "'protocol-patients-' + #protocolDefinitionId + '-' + #statusFilter + '-' + #patientIdFilter + '-' + #startDate + '-' + #endDate + '-' + #limit + '-' + #offset")
+    @Cacheable(value = "analytics", key = "'protocol-patients-' + #protocolDefinitionId + '-' + #statusFilter + '-' + #patientIdFilter + '-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all') + '-' + #limit + '-' + #offset")
     public List<PatientComplianceDto> getProtocolPatients(UUID protocolDefinitionId, String statusFilter, String patientIdFilter,
                                                           OffsetDateTime startDate, OffsetDateTime endDate,
-                                                          int limit, int offset) {
+                                                          String facilityId, int limit, int offset) {
         protocolDefinitionRepository.findById(protocolDefinitionId)
                 .orElseThrow(() -> new NotFoundException(
                         "Protocol definition not found: " + protocolDefinitionId));
@@ -160,7 +160,7 @@ public class ComplianceSummaryService {
         boolean byStatus = statusFilter != null && !statusFilter.isEmpty();
         if (!byStatus) {
             Pageable pageable = PageRequest.of(offset / Math.max(limit, 1), limit, ENROLLED_AT_DESC);
-            return toPatientRows(findCohortPage(protocolDefinitionId, patientIdFilter, startDate, endDate, pageable));
+            return toPatientRows(findCohortPage(protocolDefinitionId, patientIdFilter, startDate, endDate, facilityId, pageable));
         }
 
         // The category is computed, not stored, so it cannot be filtered in the query. Walk the
@@ -169,7 +169,7 @@ public class ComplianceSummaryService {
         List<PatientComplianceDto> matches = new ArrayList<>();
         int needed = offset + limit;
         for (int batch = 0; matches.size() < needed; batch++) {
-            List<ProtocolInstance> instances = findCohortPage(protocolDefinitionId, patientIdFilter, startDate, endDate,
+            List<ProtocolInstance> instances = findCohortPage(protocolDefinitionId, patientIdFilter, startDate, endDate, facilityId,
                     PageRequest.of(batch, STATUS_FILTER_BATCH_SIZE, ENROLLED_AT_DESC));
             for (PatientComplianceDto row : toPatientRows(instances)) {
                 if (statusFilter.equalsIgnoreCase(row.getComplianceCategory())) matches.add(row);
@@ -179,13 +179,18 @@ public class ComplianceSummaryService {
         return matches.subList(Math.min(offset, matches.size()), Math.min(needed, matches.size()));
     }
 
-    /** Same enrolment cohort (enrolled_at in range) as the protocol compliance summary, newest first. */
+    /**
+     * Same enrolment cohort (enrolled_at in range, patients seen at a facility in the scope) as the
+     * protocol compliance summary, newest first.
+     */
     private List<ProtocolInstance> findCohortPage(UUID protocolDefinitionId, String patientIdFilter,
-                                                  OffsetDateTime startDate, OffsetDateTime endDate, Pageable pageable) {
+                                                  OffsetDateTime startDate, OffsetDateTime endDate,
+                                                  String facilityId, Pageable pageable) {
         Page<ProtocolInstance> page = patientIdFilter != null && !patientIdFilter.isEmpty()
                 ? protocolInstanceRepository.findByProtocolDefinitionIdAndPatientIdContaining(
-                        protocolDefinitionId, patientIdFilter, startDate, endDate, pageable)
-                : protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId, startDate, endDate, pageable);
+                        protocolDefinitionId, patientIdFilter, startDate, endDate, facilityId, pageable)
+                : protocolInstanceRepository.findByProtocolDefinitionId(protocolDefinitionId, startDate, endDate,
+                        facilityId, pageable);
         return page.getContent();
     }
 

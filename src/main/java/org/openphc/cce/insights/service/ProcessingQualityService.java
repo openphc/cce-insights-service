@@ -16,10 +16,10 @@ public class ProcessingQualityService {
 
     private final MatcherEventLogRepository matcherEventLogRepository;
 
-    @Cacheable(value = "analytics", key = "'processing-quality-' + #startDate + '-' + #endDate")
-    public ProcessingQualityDto getProcessingQuality(OffsetDateTime startDate, OffsetDateTime endDate) {
-        List<Object[]> statusRows = matcherEventLogRepository.countByProcessingStatus(null, null, startDate, endDate);
-        List<Object[]> sourceRows = matcherEventLogRepository.findProcessingQualityBySource(null, null, startDate, endDate);
+    @Cacheable(value = "analytics", key = "'processing-quality-' + #startDate + '-' + #endDate + '-' + (#facilityId ?: 'all')")
+    public ProcessingQualityDto getProcessingQuality(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
+        List<Object[]> statusRows = matcherEventLogRepository.countByProcessingStatus(facilityId, null, startDate, endDate);
+        List<Object[]> sourceRows = matcherEventLogRepository.findProcessingQualityBySource(null, facilityId, startDate, endDate);
 
         long total = 0;
         Map<String, Long> statusCounts = new LinkedHashMap<>();

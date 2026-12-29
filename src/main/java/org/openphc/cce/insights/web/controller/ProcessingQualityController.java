@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.web.controller;
 
+import org.openphc.cce.insights.domain.repository.FacilityScope;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.ProcessingQualityService;
 import org.openphc.cce.insights.web.dto.ApiResponse;
@@ -20,9 +21,11 @@ public class ProcessingQualityController {
     public ResponseEntity<ApiResponse<ProcessingQualityDto>> getProcessingQuality(
             @RequestParam(required = false) String source,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
-        ProcessingQualityDto quality = processingQualityService.getProcessingQuality(startDate, endDate);
+        String scope = FacilityScope.of(facilityId, county);
+        ProcessingQualityDto quality = processingQualityService.getProcessingQuality(startDate, endDate, scope);
         return ResponseEntity.ok(ApiResponse.ok(quality));
     }
 }

@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.web.controller;
 
+import org.openphc.cce.insights.domain.repository.FacilityScope;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.ExportService;
@@ -26,21 +27,23 @@ public class ExportController {
             @RequestParam(defaultValue = "json") String format,
             @RequestParam(required = false) UUID protocolDefinitionId,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
             HttpServletResponse response) throws IOException {
+        String scope = FacilityScope.of(facilityId, county);
 
         if ("csv".equalsIgnoreCase(format)) {
             response.setContentType("text/csv");
             response.setHeader("Content-Disposition", "attachment; filename=compliance-report.csv");
             exportService.writeComplianceCsv(
-                    protocolDefinitionId, facilityId, startDate, endDate, response.getOutputStream());
+                    protocolDefinitionId, scope, startDate, endDate, response.getOutputStream());
             response.flushBuffer();
             return null;
         }
 
         List<Map<String, Object>> data = exportService.exportComplianceJson(
-                protocolDefinitionId, facilityId, startDate, endDate);
+                protocolDefinitionId, scope, startDate, endDate);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(ApiResponse.ok(data));

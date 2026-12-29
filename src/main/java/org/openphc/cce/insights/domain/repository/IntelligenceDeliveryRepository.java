@@ -22,19 +22,19 @@ public interface IntelligenceDeliveryRepository extends ReadOnlyRepository<Intel
 
     Double avgDeliveryLatencySeconds();
 
-    long countFiltered(OffsetDateTime startDate, OffsetDateTime endDate);
+    long countFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
-    long countDeliveredFiltered(OffsetDateTime startDate, OffsetDateTime endDate);
+    long countDeliveredFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
-    long countFailedFiltered(OffsetDateTime startDate, OffsetDateTime endDate);
+    long countFailedFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
-    Double avgDeliveryLatencySecondsFiltered(OffsetDateTime startDate, OffsetDateTime endDate);
+    Double avgDeliveryLatencySecondsFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
-    List<Object[]> countByStatusFiltered(OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> countByStatusFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
-    List<Object[]> countByActionTypeFiltered(OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> countByActionTypeFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
-    List<Object[]> countBySeverityFiltered(OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> countBySeverityFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 
-    List<Object[]> countByDestinationFiltered(OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> countByDestinationFiltered(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 }
