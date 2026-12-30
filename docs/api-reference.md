@@ -579,11 +579,16 @@ All deviations for a patient across all protocol enrollments, ordered by detecti
       "protocolCanonical": "http://openphc.org/fhir/PlanDefinition/anc-high-risk|2.1",
       "stepInstanceId": "770e8400-e29b-41d4-a716-446655440005",
       "deviationType": "OVERDUE",
-      "detectedAt": "2026-02-25T00:00:05Z"
+      "detectedAt": "2026-02-25T00:00:05Z",
+      "occurredAt": "2026-02-24T00:00:00Z"
     }
   ]
 }
 ```
+
+`occurredAt` is when the deviation happened in clinical time, the same date the Deviations page
+shows: the due threshold for OVERDUE, the missed threshold for MISSED, the step's completion for
+ORDER_VIOLATION, else the step's due date, else `detectedAt`. `detectedAt` is when CCE flagged it.
 
 Each deviation has a `groupPath`: the group instances its step is in, such as which visit. It has
 the same shape as in §2.3, and is empty for a step in no group.

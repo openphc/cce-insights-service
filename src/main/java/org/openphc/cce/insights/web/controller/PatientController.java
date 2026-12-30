@@ -301,9 +301,9 @@ public class PatientController {
         // Which visit each step instance is in, for a step in a step group.
         Map<UUID, List<GroupPathEntryDto>> groupPaths = stepGroupPathService.pathsOf(instances);
 
-        // Batch load deviations (1 query, replaces N+1)
+        // Batch load deviations with their clinical occurrence date (1 query, replaces N+1)
         Map<UUID, List<Deviation>> deviationsByInstance = deviationRepository
-                .findByProtocolInstanceIdIn(instanceIds)
+                .findWithOccurrenceByProtocolInstanceIdIn(instanceIds)
                 .stream()
                 .collect(Collectors.groupingBy(Deviation::getProtocolInstanceId));
 
@@ -323,6 +323,8 @@ public class PatientController {
                             map.put("stepName", stepName);
                             map.put("deviationType", d.getDeviationType());
                             map.put("detectedAt", d.getDetectedAt());
+                            // When it happened, in clinical time: the patient page shows this.
+                            map.put("occurredAt", d.getOccurredAt() != null ? d.getOccurredAt() : d.getDetectedAt());
                             map.put("metadata", metadata);
                             map.put("description", description);
                             map.put("groupPath", StepGroupPathService.pathOf(groupPaths, d.getStepInstanceId()));
