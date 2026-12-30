@@ -210,24 +210,32 @@ public class StepInstanceRepositoryImpl
     /**
      * Step-metric aggregate shared by the aggregateStepMetrics* methods (aliases si, pi; si is
      * LEFT-joined, so a pi with no steps yields one row with step_status '' — every count below
-     * excludes it). Column order = {@link StepInstanceRepository#aggregateStepMetrics} and the
-     * step_* columns of mv_daily_compliance_kpis.
+     * excludes it). Column order = {@link StepInstanceRepository#aggregateStepMetrics}: the step_*
+     * columns of mv_daily_compliance_kpis, then optional_recorded.
+     *
+     * <p>Only mandatory steps (required_behavior = 'must') are counted: they alone have an SLA and
+     * are expected of every patient. An optional step gets a step instance only when it is recorded,
+     * so it would always read completed and never judged; it is counted apart, in optional_recorded.
+     * The enrolments count every enrolment, with mandatory steps or not.
      */
     private static List<Field<?>> stepMetricsFields() {
+        String must   = "si." + STEP_INSTANCES.REQUIRED_BEHAVIOR.getName() + " = 'must' AND ";
         String status = "si." + STEP_INSTANCES.STEP_STATUS.getName();
         String sla    = "si." + STEP_INSTANCES.SLA_STATUS.getName();
         return List.of(
-                DSL.field("countIf(" + status + " = 'COMPLETED')",                         Long.class).as("completed"),
-                DSL.field("countIf(" + status + " = 'NOT_STARTED')",                       Long.class).as("not_started"),
-                DSL.field("countIf(" + sla + " = 'MET')",                                  Long.class).as("sla_met"),
-                DSL.field("countIf(" + sla + " = 'OVERDUE')",                              Long.class).as("sla_overdue"),
-                DSL.field("countIf(" + sla + " = 'MISSED')",                               Long.class).as("sla_missed"),
-                DSL.field("countIf(" + status + " != '' AND " + sla + " = '')",           Long.class).as("sla_unjudged"),
-                DSL.field("countIf(" + status + " = 'COMPLETED' AND " + sla + " = 'MET')", Long.class).as("completed_on_time"),
-                DSL.field("countIf(" + status + " = 'COMPLETED' AND " + sla + " IN ('OVERDUE','MISSED'))",
-                                                                                           Long.class).as("completed_late"),
-                DSL.field("countIf(" + status + " != '')",                                 Long.class).as("total_steps"),
-                DSL.field("uniq(pi.id)",                                                   Long.class).as("total_enrollments"));
+                DSL.field("countIf(" + must + status + " = 'COMPLETED')",                         Long.class).as("completed"),
+                DSL.field("countIf(" + must + status + " = 'NOT_STARTED')",                       Long.class).as("not_started"),
+                DSL.field("countIf(" + must + sla + " = 'MET')",                                  Long.class).as("sla_met"),
+                DSL.field("countIf(" + must + sla + " = 'OVERDUE')",                              Long.class).as("sla_overdue"),
+                DSL.field("countIf(" + must + sla + " = 'MISSED')",                               Long.class).as("sla_missed"),
+                DSL.field("countIf(" + must + status + " != '' AND " + sla + " = '')",           Long.class).as("sla_unjudged"),
+                DSL.field("countIf(" + must + status + " = 'COMPLETED' AND " + sla + " = 'MET')", Long.class).as("completed_on_time"),
+                DSL.field("countIf(" + must + status + " = 'COMPLETED' AND " + sla + " IN ('OVERDUE','MISSED'))",
+                                                                                                  Long.class).as("completed_late"),
+                DSL.field("countIf(" + must + status + " != '')",                                 Long.class).as("total_steps"),
+                DSL.field("uniq(pi.id)",                                                          Long.class).as("total_enrollments"),
+                DSL.field("countIf(si." + STEP_INSTANCES.REQUIRED_BEHAVIOR.getName() + " != 'must' AND "
+                        + status + " = 'COMPLETED')",                                             Long.class).as("optional_recorded"));
     }
 
     /** Maps a compliance Record (groupBy column, total_steps, completed_steps) to Object[]. */
@@ -701,7 +709,7 @@ public class StepInstanceRepositoryImpl
                         protocolDefinitionId.toString()))
                 .and(enrolledWithin(startDate, endDate))
                 .fetchOne();
-        return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
+        return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
     }
 
     @Override
@@ -716,7 +724,7 @@ public class StepInstanceRepositoryImpl
                 .where(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .and(enrolledWithin(startDate, endDate))
                 .fetchOne();
-        return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
+        return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
     }
 
     @Override
@@ -735,7 +743,7 @@ public class StepInstanceRepositoryImpl
                 .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .and(enrolledWithin(startDate, endDate))
                 .fetchOne();
-        return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
+        return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
     }
 
     @Override
@@ -749,7 +757,7 @@ public class StepInstanceRepositoryImpl
                         "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
                 .where(enrolledWithin(startDate, endDate))
                 .fetchOne();
-        return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
+        return r != null ? r.intoArray() : new Object[]{0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L, 0L};
     }
 
     @Override
