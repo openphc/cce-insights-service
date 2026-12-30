@@ -33,7 +33,7 @@ class DeviationControllerPagingTest {
     private PaginationDto page(String cursor, int limit, int returned, long total) {
         when(service.getDeviations(any(), any(), any(), any(), any(), any(), anyInt(), anyInt()))
                 .thenReturn(new DeviationPage(deviations(returned), total));
-        return controller.getDeviations(null, null, null, null, null, "shrp", limit, cursor).getBody().getPagination();
+        return controller.getDeviations(null, null, null, null, null, null, "shrp", limit, cursor).getBody().getPagination();
     }
 
     @Test
