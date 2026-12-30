@@ -72,9 +72,10 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
     // Returns one row per protocol: [protocolDefinitionId, protocolCanonical, enrollments, totalSteps, completedSteps]
     List<Object[]> findProtocolStepMetricsByFacility(String facilityId);
 
-    // Returns single row, same order as the step_* columns of mv_daily_compliance_kpis:
+    // Returns single row, same order as the step_* columns of mv_daily_compliance_kpis, then the optional steps:
     // [completed, notStarted, slaMet, slaOverdue, slaMissed, slaUnjudged, completedOnTime, completedLate,
-    //  totalSteps, totalEnrollments]
+    //  totalSteps, totalEnrollments, optionalRecorded]. The step counts are of mandatory steps only
+    // (required_behavior = 'must'); optionalRecorded counts the optional steps recorded.
     Object[] aggregateStepMetrics(UUID protocolDefinitionId);
 
     Object[] aggregateStepMetricsAll();

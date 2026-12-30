@@ -61,6 +61,8 @@ public class DeviationRepositoryImpl
                 .stepInstanceId(r.get(DEVIATIONS.STEP_INSTANCE_ID.getName(), UUID.class))
                 .deviationType(dt)
                 .detectedAt(recordDateTime(r, DEVIATIONS.DETECTED_AT.getName()))
+                // Only present when read by findWithOccurrenceByProtocolInstanceIdIn.
+                .occurredAt(r.field("occurred_at") != null ? recordDateTime(r, "occurred_at") : null)
                 .metadata(r.get(DEVIATIONS.METADATA.getName(), String.class))
                 .intelligenceEventId(parseUUID(r.get(DEVIATIONS.INTELLIGENCE_EVENT_ID.getName(), String.class)))
                 .build();
@@ -113,6 +115,27 @@ public class DeviationRepositoryImpl
         for (List<String> chunk : chunkIds(idStrings)) {
             result.addAll(dsl.select(DSL.asterisk())
                     .from(d)
+                    .where(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID).in(chunk))
+                    .fetch()
+                    .map(this::toDeviation));
+        }
+        return result;
+    }
+
+    @Override
+    public List<Deviation> findWithOccurrenceByProtocolInstanceIdIn(List<UUID> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        List<String> idStrings = ids.stream().map(UUID::toString).collect(java.util.stream.Collectors.toList());
+        var d = deviationsWithInstance("d");
+        var si = finalAs(STEP_INSTANCES, "si");   // for occurredAt()
+        List<Deviation> result = new java.util.ArrayList<>();
+        for (List<String> chunk : chunkIds(idStrings)) {
+            result.addAll(dsl.select(d.asterisk(), DSL.field(DSL.sql(occurredAt())).as("occurred_at"))
+                    .from(d)
+                    .leftJoin(si).on(DSL.condition(
+                            "d." + DEVIATIONS.STEP_INSTANCE_ID.getName() + " = si.id"))
+                    .leftJoin(slaThresholds()).on(DSL.condition(
+                            "sla.step_instance_id = d." + DEVIATIONS.STEP_INSTANCE_ID.getName()))
                     .where(DSL.field("d." + DEV_PROTOCOL_INSTANCE_ID).in(chunk))
                     .fetch()
                     .map(this::toDeviation));

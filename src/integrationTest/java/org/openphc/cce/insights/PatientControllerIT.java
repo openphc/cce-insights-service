@@ -128,8 +128,11 @@ class PatientControllerIT extends AbstractIntegrationTest {
         when(stepInstanceRepository.findByProtocolInstanceIdIn(List.of(PI_ID_2))).thenReturn(List.of(step2a, step2b, step2c));
         when(stepInstanceRepository.findByProtocolInstanceIdIn(List.of(PI_ID_3))).thenReturn(List.of());
         when(deviationRepository.findByProtocolInstanceIdIn(List.of(PI_ID_1))).thenReturn(List.of());
+        when(deviationRepository.findWithOccurrenceByProtocolInstanceIdIn(List.of(PI_ID_1))).thenReturn(List.of());
         when(deviationRepository.findByProtocolInstanceIdIn(List.of(PI_ID_2))).thenReturn(List.of(dev2));
+        when(deviationRepository.findWithOccurrenceByProtocolInstanceIdIn(List.of(PI_ID_2))).thenReturn(List.of(dev2));
         when(deviationRepository.findByProtocolInstanceIdIn(List.of(PI_ID_3))).thenReturn(List.of(dev3));
+        when(deviationRepository.findWithOccurrenceByProtocolInstanceIdIn(List.of(PI_ID_3))).thenReturn(List.of(dev3));
 
         // Patient events
         MatcherEventLog event1 = mockMatcherEventLog(UUID.randomUUID(), "Patient/" + PATIENT_1, "org.openphc.cce.encounter",
@@ -218,11 +221,17 @@ class PatientControllerIT extends AbstractIntegrationTest {
                 Deviation.builder().id(UUID.randomUUID()).protocolInstanceId(protocolInstanceId)
                         .stepInstanceId(historyStepId).deviationType(DeviationType.MISSED)
                         .detectedAt(OffsetDateTime.now(ZoneOffset.UTC)).build()));
+        when(deviationRepository.findWithOccurrenceByProtocolInstanceIdIn(List.of(protocolInstanceId))).thenReturn(List.of(
+                Deviation.builder().id(UUID.randomUUID()).protocolInstanceId(protocolInstanceId)
+                        .stepInstanceId(historyStepId).deviationType(DeviationType.MISSED)
+                        .detectedAt(OffsetDateTime.now(ZoneOffset.UTC)).build()));
 
         mockMvc.perform(get("/v1/insights/patients/" + patient + "/deviations"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].stepName").value("Patient History"))
-                .andExpect(jsonPath("$.data[0].description").value("Patient History was missed"));
+                .andExpect(jsonPath("$.data[0].description").value("Patient History was missed"))
+                // No occurrence date read for it: the detection date stands in.
+                .andExpect(jsonPath("$.data[0].occurredAt").exists());
     }
 
     @Test

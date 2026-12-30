@@ -470,55 +470,39 @@ public class PatientTimelineService {
     }
 
     /**
-     * Extract practitioner display name from FHIR JSON data.
-     * Supports: Encounter.participant[].individual, Observation.performer[], Condition.asserter
+     * The practitioner an event names: Encounter.participant[].individual, Observation.performer[] or
+     * Condition.asserter, when it is a Practitioner reference (its display, else the reference). Any
+     * other reference (the patient on a Consent, a related person, an organisation) or a display with
+     * no reference names no practitioner, as on the Practitioner page.
      */
     private String extractPractitioner(String jsonData) {
         try {
             JsonNode root = objectMapper.readTree(jsonData);
-            // Encounter: participant[].individual — prefer Practitioner reference
             JsonNode participants = root.get("participant");
             if (participants != null && participants.isArray()) {
-                String fallback = null;
                 for (JsonNode p : participants) {
                     JsonNode individual = p.get("individual");
-                    if (individual != null) {
-                        String ref = individual.has("reference") ? individual.get("reference").asString() : null;
-                        if (ref != null && ref.startsWith("Practitioner/")) {
-                            return extractDisplayOrReference(individual);
-                        }
-                        if (fallback == null) {
-                            fallback = extractDisplayOrReference(individual);
-                        }
-                    }
+                    if (isPractitionerReference(individual)) return extractDisplayOrReference(individual);
                 }
-                if (fallback != null) return fallback;
             }
-            // Observation: performer[] — prefer Practitioner reference
             JsonNode performers = root.get("performer");
             if (performers != null && performers.isArray()) {
-                String fallback = null;
                 for (JsonNode perf : performers) {
-                    String ref = perf.has("reference") ? perf.get("reference").asString() : null;
-                    if (ref != null && ref.startsWith("Practitioner/")) {
-                        return extractDisplayOrReference(perf);
-                    }
-                    if (fallback == null) {
-                        fallback = extractDisplayOrReference(perf);
-                    }
+                    if (isPractitionerReference(perf)) return extractDisplayOrReference(perf);
                 }
-                if (fallback != null) return fallback;
             }
-            // Condition: asserter.display or reference
             JsonNode asserter = root.get("asserter");
-            if (asserter != null) {
-                String name = extractDisplayOrReference(asserter);
-                if (name != null) return name;
-            }
+            if (isPractitionerReference(asserter)) return extractDisplayOrReference(asserter);
         } catch (Exception e) {
             log.debug("Failed to extract practitioner: {}", e.getMessage());
         }
         return null;
+    }
+
+    private static boolean isPractitionerReference(JsonNode node) {
+        if (node == null || !node.has("reference")) return false;
+        String ref = node.get("reference").asString(null);
+        return ref != null && ref.startsWith("Practitioner/");
     }
 
     private String extractDisplayOrReference(JsonNode node) {

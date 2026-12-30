@@ -21,6 +21,8 @@ public class Deviation {
     private UUID stepInstanceId;
     private DeviationType deviationType;
     private OffsetDateTime detectedAt;
+    /** When the deviation happened, in clinical time; only read by findWithOccurrenceByProtocolInstanceIdIn. */
+    private OffsetDateTime occurredAt;
     private String metadata;
     private UUID intelligenceEventId;
 }

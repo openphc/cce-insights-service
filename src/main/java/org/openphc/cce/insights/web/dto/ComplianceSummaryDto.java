@@ -30,14 +30,17 @@ public class ComplianceSummaryDto {
     @Data
     @Builder
     public static class StepMetrics {
+        // Mandatory steps only (requiredBehavior "must"): they alone have an SLA. An optional step is
+        // made only when it is recorded, so it would always read completed; it is counted apart.
         private long totalSteps;
         private long completed;          // step_status = COMPLETED
         private long notStarted;         // step_status = NOT_STARTED
         private long slaMet;             // sla_status = MET
         private long overdue;            // sla_status = OVERDUE (completed late, or still outstanding)
         private long missed;             // sla_status = MISSED (completed after write-off, or still outstanding)
-        private long slaUnjudged;        // sla_status not yet set (no threshold due yet; optional steps)
+        private long slaUnjudged;        // sla_status not yet set (no threshold due yet)
         private long completedOnTime;    // COMPLETED + MET
         private long completedLate;      // COMPLETED + OVERDUE | MISSED
+        private long optionalRecorded;   // optional steps recorded (not in the counts above)
     }
 }

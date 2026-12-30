@@ -78,6 +78,13 @@ public interface DeviationRepository extends ReadOnlyRepository<Deviation, UUID>
     // Batch load full Deviation objects for a set of protocol instances
     List<Deviation> findByProtocolInstanceIdIn(List<UUID> ids);
 
+    /**
+     * {@link #findByProtocolInstanceIdIn} with each deviation's clinical occurrence date
+     * ({@code occurredAt}: the threshold its step breached, as on the Deviations page). For a
+     * patient's deviations: it reads the SLA thresholds, so it costs more than the plain load.
+     */
+    List<Deviation> findWithOccurrenceByProtocolInstanceIdIn(List<UUID> ids);
+
     // Batch count — returns [protocolInstanceId, count] per instance; replaces per-instance calls.
     // When startDate/endDate are set, counts only deviations whose CLINICAL OCCURRENCE date
     // (occurredAt(), not system detected_at) falls in range — matches the Deviations page.

@@ -70,6 +70,7 @@ class ComplianceSummaryServiceTest {
         assertThat(dto.getStepMetrics().getSlaUnjudged()).isEqualTo(15);
         assertThat(dto.getStepMetrics().getCompletedOnTime()).isEqualTo(35);
         assertThat(dto.getStepMetrics().getCompletedLate()).isEqualTo(5);
+        assertThat(dto.getStepMetrics().getOptionalRecorded()).isEqualTo(44);  // optional steps, apart
     }
 
     @Test
