@@ -68,6 +68,7 @@ public class ComplianceSummaryService {
                         .totalSteps(toLong(sm[8])).completed(toLong(sm[0])).notStarted(toLong(sm[1]))
                         .slaMet(toLong(sm[2])).overdue(toLong(sm[3])).missed(toLong(sm[4])).slaUnjudged(toLong(sm[5]))
                         .completedOnTime(toLong(sm[6])).completedLate(toLong(sm[7]))
+                        .optionalRecorded(sm.length > 10 ? toLong(sm[10]) : 0L)
                         .build())
                 .deviationCount(toLong(dm[1]))
                 .deviationBreakdown(Map.of(
@@ -136,6 +137,7 @@ public class ComplianceSummaryService {
                         .totalSteps(toLong(sm[8])).completed(toLong(sm[0])).notStarted(toLong(sm[1]))
                         .slaMet(toLong(sm[2])).overdue(toLong(sm[3])).missed(toLong(sm[4])).slaUnjudged(toLong(sm[5]))
                         .completedOnTime(toLong(sm[6])).completedLate(toLong(sm[7]))
+                        .optionalRecorded(sm.length > 10 ? toLong(sm[10]) : 0L)
                         .build())
                 .deviationCount(toLong(dm[1]))
                 .deviationBreakdown(Map.of(
