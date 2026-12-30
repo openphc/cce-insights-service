@@ -22,28 +22,28 @@ public class IntelligenceAnalyticsService {
     private final ReceiverAdaptorRepository adaptorRepository;
     private final DestinationAdaptorMappingRepository mappingRepository;
 
-    @Cacheable(value = "metrics", key = "'intelligence-summary-' + (#startDate ?: 'all') + '-' + (#endDate ?: 'all')")
-    public IntelligenceSummaryDto getSummary(OffsetDateTime startDate, OffsetDateTime endDate) {
-        long total = deliveryRepository.countFiltered(startDate, endDate);
-        long delivered = deliveryRepository.countDeliveredFiltered(startDate, endDate);
-        long failed = deliveryRepository.countFailedFiltered(startDate, endDate);
+    @Cacheable(value = "metrics", key = "'intelligence-summary-' + (#startDate ?: 'all') + '-' + (#endDate ?: 'all') + '-' + (#facilityId ?: 'all')")
+    public IntelligenceSummaryDto getSummary(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
+        long total = deliveryRepository.countFiltered(startDate, endDate, facilityId);
+        long delivered = deliveryRepository.countDeliveredFiltered(startDate, endDate, facilityId);
+        long failed = deliveryRepository.countFailedFiltered(startDate, endDate, facilityId);
         long pending = total - delivered - failed;
         double successRate = total > 0 ? Math.round((double) delivered / total * 1000.0) / 10.0 : 0;
-        Double avgLatency = deliveryRepository.avgDeliveryLatencySecondsFiltered(startDate, endDate);
+        Double avgLatency = deliveryRepository.avgDeliveryLatencySecondsFiltered(startDate, endDate, facilityId);
 
-        List<IntelligenceSummaryDto.StatusBreakdown> byStatus = deliveryRepository.countByStatusFiltered(startDate, endDate).stream()
+        List<IntelligenceSummaryDto.StatusBreakdown> byStatus = deliveryRepository.countByStatusFiltered(startDate, endDate, facilityId).stream()
                 .map(row -> new IntelligenceSummaryDto.StatusBreakdown((String) row[0], ((Number) row[1]).longValue()))
                 .toList();
 
-        List<IntelligenceSummaryDto.StatusBreakdown> byActionType = deliveryRepository.countByActionTypeFiltered(startDate, endDate).stream()
+        List<IntelligenceSummaryDto.StatusBreakdown> byActionType = deliveryRepository.countByActionTypeFiltered(startDate, endDate, facilityId).stream()
                 .map(row -> new IntelligenceSummaryDto.StatusBreakdown((String) row[0], ((Number) row[1]).longValue()))
                 .toList();
 
-        List<IntelligenceSummaryDto.StatusBreakdown> bySeverity = deliveryRepository.countBySeverityFiltered(startDate, endDate).stream()
+        List<IntelligenceSummaryDto.StatusBreakdown> bySeverity = deliveryRepository.countBySeverityFiltered(startDate, endDate, facilityId).stream()
                 .map(row -> new IntelligenceSummaryDto.StatusBreakdown((String) row[0], ((Number) row[1]).longValue()))
                 .toList();
 
-        List<IntelligenceSummaryDto.DestinationBreakdown> byDestination = deliveryRepository.countByDestinationFiltered(startDate, endDate).stream()
+        List<IntelligenceSummaryDto.DestinationBreakdown> byDestination = deliveryRepository.countByDestinationFiltered(startDate, endDate, facilityId).stream()
                 .map(row -> new IntelligenceSummaryDto.DestinationBreakdown((String) row[0], ((Number) row[1]).longValue()))
                 .toList();
 

@@ -36,7 +36,9 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
     List<Object[]> findGroupInstanceProgress(UUID protocolDefId, String facilityId,
                                              OffsetDateTime startDate, OffsetDateTime endDate);
 
-    List<Object[]> findCompletionFunnel(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate);
+    /** Per action: patients who reached it and completed it, of the patients seen at a facility in the {@link FacilityScope} (null: all). */
+    List<Object[]> findCompletionFunnel(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate,
+                                        String facilityId);
 
     List<Object[]> findStepComplianceByFacility(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate);
 
@@ -76,7 +78,7 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
      * hundred ids (ClickHouse HTTP transport rejected the request — Code: 62, transport error: 400).
      * Returns one row per facility: [facilityId, nonCompliantCount, atRiskCount, onTrackCount].
      */
-    List<Object[]> findAtRiskHotspotCounts(OffsetDateTime startDate, OffsetDateTime endDate);
+    List<Object[]> findAtRiskHotspotCounts(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate);
 
     // Returns one row per protocol: [protocolDefinitionId, protocolCanonical, enrollments, totalSteps, completedSteps]
     List<Object[]> findProtocolStepMetricsByFacility(String facilityId, OffsetDateTime startDate, OffsetDateTime endDate);
@@ -99,7 +101,8 @@ public interface StepInstanceRepository extends ReadOnlyRepository<StepInstance,
      * Completed steps with no deadline judgement (optional steps, or data from before the step had a deadline) are
      * left out. {@code fromActionIds} (same order, may hold nulls) names the step each hand-off starts from, in the
      * same step group: median_seconds is the median time between the two, NULL when none can be measured.
+     * {@code facilityId} is a {@link FacilityScope}: only the hand-offs of patients seen at a facility in it.
      */
     java.util.List<Object[]> findHandoffMetrics(java.util.List<String> actionIds, java.util.List<String> fromActionIds,
-                                                OffsetDateTime startDate, OffsetDateTime endDate);
+                                                OffsetDateTime startDate, OffsetDateTime endDate, String facilityId);
 }

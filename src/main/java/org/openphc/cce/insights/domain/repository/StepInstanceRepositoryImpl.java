@@ -104,7 +104,6 @@ public class StepInstanceRepositoryImpl
     private Table<?> practitionerPairsSubqueryFiltered(OffsetDateTime startDate,
                                                         OffsetDateTime endDate,
                                                         String facilityId) {
-        String fid = str(facilityId);
         var inboundEventLogs = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()),
@@ -112,9 +111,7 @@ public class StepInstanceRepositoryImpl
                 .from(inboundEventLogs)
                 .where(DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()).ne(""))
                 .and(eventTimeWithin("iel", startDate, endDate))
-                .and(DSL.condition(
-                        "? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?",
-                        fid, fid))
+                .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                 .groupBy(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()),
                     DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()))
@@ -473,7 +470,8 @@ public class StepInstanceRepositoryImpl
     }
 
     @Override
-    public List<Object[]> findCompletionFunnel(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate) {
+    public List<Object[]> findCompletionFunnel(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate,
+                                               String facilityId) {
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
 
@@ -491,6 +489,7 @@ public class StepInstanceRepositoryImpl
                         "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
                         protocolDefId.toString()))
                 .and(enrolledWithin(startDate, endDate))
+                .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .groupBy(DSL.field("si." + STEP_INSTANCES.ACTION_ID.getName()))
                 .fetch()
                 .map(StepInstanceRepositoryImpl::toFunnelRow);
@@ -640,7 +639,7 @@ public class StepInstanceRepositoryImpl
     }
 
     @Override
-    public List<Object[]> findAtRiskHotspotCounts(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public List<Object[]> findAtRiskHotspotCounts(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate) {
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
         var patientFacility = patientFacilities("pf");
@@ -664,6 +663,10 @@ public class StepInstanceRepositoryImpl
                 .join(patientFacility).on(DSL.condition("pf.patient_id = " + patientId))
                 .where(DSL.field("pf.facility_id").ne(""))
                 .and(enrolledWithin(startDate, endDate))
+                // One protocol's enrolments when one is chosen; every protocol's otherwise
+                .and(protocolDefinitionId == null ? DSL.noCondition() : DSL.condition(
+                        "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
+                        protocolDefinitionId.toString()))
                 .groupBy(DSL.field("pf.facility_id"), DSL.field(patientId))
                 .asTable("per_patient");
 
@@ -751,7 +754,7 @@ public class StepInstanceRepositoryImpl
 
     @Override
     public List<Object[]> findHandoffMetrics(List<String> actionIds, List<String> fromActionIds,
-                                             OffsetDateTime startDate, OffsetDateTime endDate) {
+                                             OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         if (actionIds.isEmpty()) return List.of();
         List<Object> binds = new java.util.ArrayList<>();
         // The step each hand-off starts from: multiIf(si.action_id = ?, ?, ..., '')
@@ -767,6 +770,10 @@ public class StepInstanceRepositoryImpl
         binds.add(dtStart(startDate));
         binds.add(dtEnd(endDate));
         String fin = finalClause();
+        // The facility scope, rendered by jOOQ with its values inlined (escaped), since this query binds with ?
+        String atScope = facilityId == null || facilityId.isEmpty() ? ""
+                : " AND si.protocol_instance_id IN (SELECT pi.id FROM protocol_instances pi" + fin + " WHERE "
+                        + dsl.renderInlined(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId)) + ")";
         String sql = "SELECT si.action_id,"
                 + " count() AS total,"
                 + " countIf(si.step_status = 'COMPLETED') AS completed,"
@@ -785,6 +792,7 @@ public class StepInstanceRepositoryImpl
                 + " WHERE si.action_id IN (" + in + ")"
                 + "   AND NOT (si.step_status = 'COMPLETED' AND (si.sla_status IS NULL OR si.sla_status = ''))"
                 + "   AND si.due_date >= parseDateTime64BestEffort(?) AND si.due_date <= parseDateTime64BestEffort(?)"
+                + atScope
                 + " GROUP BY si.action_id";
         return dsl.resultQuery(sql, binds.toArray()).fetch().stream().map(org.jooq.Record::intoArray).toList();
     }

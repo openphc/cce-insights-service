@@ -53,6 +53,20 @@ class FacilityRankingServiceTest {
     }
 
     @Test
+    void anUnregisteredFacilityWithEventsButNoneInTheProtocolIsListedAsInactive() {
+        when(matcherEventLogRepository.findDistinctFacilityIds()).thenReturn(List.of("KE-SHRF-D601602F"));
+
+        List<FacilityRankingDto> rankings = service.getFullRanking(
+                null, null, "complianceRate", "desc", java.util.UUID.randomUUID());
+
+        assertThat(rankings).singleElement().satisfies(facility -> {
+            assertThat(facility.getFacilityId()).isEqualTo("KE-SHRF-D601602F");
+            assertThat(facility.isActive()).isFalse();
+            assertThat(facility.getRank()).isZero();
+        });
+    }
+
+    @Test
     void activeFacilitiesAreRankedFirstAndInactiveOnesFollowInNameOrder() {
         when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
                 new Object[]{"FID-B", "Zeta Dispensary", "Embu County"},

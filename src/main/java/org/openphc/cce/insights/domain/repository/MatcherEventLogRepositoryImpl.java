@@ -225,7 +225,6 @@ public class MatcherEventLogRepositoryImpl
     @Override
     public List<Object[]> findPractitionerCandidateEvents(OffsetDateTime startDate, OffsetDateTime endDate,
                                                            String facilityId, String resourceType) {
-        String fid = str(facilityId);
         String rt  = str(resourceType);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
@@ -240,7 +239,7 @@ public class MatcherEventLogRepositoryImpl
                           .in(PRACTITIONER_RESOURCE_TYPES))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()).ne(""))
                   .and(eventTimeWithin("iel", startDate, endDate))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName() + " = ?", rt, rt))
                   .fetch()
                   .map(r -> new Object[]{r.get(0, String.class), r.get(1, String.class), r.get(2, String.class)});
@@ -291,7 +290,6 @@ public class MatcherEventLogRepositoryImpl
     @Override
     public List<Object[]> countByResourceType(String facilityId, String source,
                                                OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         String src = str(source);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
@@ -302,7 +300,7 @@ public class MatcherEventLogRepositoryImpl
                   .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(DSL.field("iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName()))
@@ -314,7 +312,6 @@ public class MatcherEventLogRepositoryImpl
     @Override
     public List<Object[]> countByFacility(String facilityId, String source, String resourceType,
                                           OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         String src = str(source);
         String rt  = str(resourceType);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
@@ -327,7 +324,7 @@ public class MatcherEventLogRepositoryImpl
                   .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName() + " = ?", rt, rt))
                   .and(eventTimeWithin("iel", startDate, endDate))
@@ -344,7 +341,6 @@ public class MatcherEventLogRepositoryImpl
     @Override
     public List<Object[]> countByPractitioner(String facilityId,
                                                OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -356,7 +352,7 @@ public class MatcherEventLogRepositoryImpl
                   .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(
                           DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()),
@@ -372,7 +368,6 @@ public class MatcherEventLogRepositoryImpl
     @Override
     public List<Object[]> countBySource(String facilityId,
                                          OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -383,7 +378,7 @@ public class MatcherEventLogRepositoryImpl
                   .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()).ne(""))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(
                           DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
@@ -397,7 +392,6 @@ public class MatcherEventLogRepositoryImpl
     public List<Object[]> findEventTrends(String interval, String facilityId, String source,
                                            String resourceType,
                                            OffsetDateTime startDate, OffsetDateTime endDate) {
-        String fid = str(facilityId);
         String src = str(source);
         String rt  = str(resourceType);
         String periodExpr = dateTruncExpr(interval, "iel." + INBOUND_EVENT_LOGS.EVENT_TIME.getName());
@@ -410,7 +404,7 @@ public class MatcherEventLogRepositoryImpl
                   .from(cel)
                   .join(iel).on(sameEvent())
                   .where(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.RESOURCE_TYPE.getName() + " = ?", rt, rt))
                   .and(eventTimeWithin("iel", startDate, endDate))
@@ -439,7 +433,6 @@ public class MatcherEventLogRepositoryImpl
     private List<Object[]> countByProcessingStatus(String facilityId, String source,
                                                    OffsetDateTime startDate, OffsetDateTime endDate,
                                                    Condition eventsCounted) {
-        String fid = str(facilityId);
         String src = str(source);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
@@ -452,7 +445,7 @@ public class MatcherEventLogRepositoryImpl
                   .from(cel)
                   .join(iel).on(sameEvent())
                   .where(eventsCounted)
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()))
@@ -465,7 +458,6 @@ public class MatcherEventLogRepositoryImpl
                                                           OffsetDateTime startDate,
                                                           OffsetDateTime endDate) {
         String src = str(source);
-        String fid = str(facilityId);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -476,7 +468,7 @@ public class MatcherEventLogRepositoryImpl
                   .join(iel).on(sameEvent())
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()).ne(""))
                   .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.SOURCE.getName() + " = ?", src, src))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .and(eventTimeWithin("iel", startDate, endDate))
                   .groupBy(
                           DSL.field("iel." + INBOUND_EVENT_LOGS.SOURCE.getName()),
@@ -587,7 +579,6 @@ public class MatcherEventLogRepositoryImpl
     public List<Object[]> findPractitionerSummaryFiltered(OffsetDateTime startDate,
                                                             OffsetDateTime endDate,
                                                             String facilityId) {
-        String fid = str(facilityId);
         var cel = finalAs(MATCHER_EVENT_LOGS, "cel");
         var iel = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
@@ -601,7 +592,7 @@ public class MatcherEventLogRepositoryImpl
                   .where(DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()).ne(""))
                   .and(DSL.field("cel." + MATCHER_EVENT_LOGS.PROCESSING_STATUS.getName()).ne("DUPLICATE"))
                   .and(eventTimeWithin("iel", startDate, endDate))
-                  .and(DSL.condition("? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?", fid, fid))
+                  .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                   .groupBy(
                           DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()),
                           DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_DISPLAY.getName()))

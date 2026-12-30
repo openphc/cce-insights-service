@@ -83,7 +83,7 @@ class EventVolumeServiceTest {
         when(matcherEventLogRepository.countByFacility(isNull(), isNull(), eq("Encounter"), any(), any()))
                 .thenReturn(List.<Object[]>of(new Object[]{"FAC-1", "Encounter", 7L}));
 
-        assertThat(service.getByFacility("Encounter", null, null)).singleElement()
+        assertThat(service.getByFacility("Encounter", null, null, null)).singleElement()
                 .satisfies(f -> assertThat(f.getTotalEvents()).isEqualTo(7));
     }
 
@@ -140,7 +140,7 @@ class EventVolumeServiceTest {
         when(matcherEventLogRepository.countByFacility(any(), any(), any(), any(), any())).thenReturn(List.of(
                 new Object[]{"FAC-2", "Encounter", 9L}, new Object[]{"FAC-1", "Encounter", 1L}));
 
-        assertThat(service.getByFacility(null, null, null))
+        assertThat(service.getByFacility(null, null, null, null))
                 .extracting(FacilityEventCountDto::getFacilityId).containsExactly("FAC-1", "FAC-2");
     }
 
@@ -154,7 +154,7 @@ class EventVolumeServiceTest {
         when(matcherEventLogRepository.findRegisteredFacilities()).thenReturn(List.<Object[]>of(
                 new Object[]{"FAC-1", "Embu County Referral Hospital", "Embu County"}));
 
-        assertThat(service.getByFacility(null, null, null))
+        assertThat(service.getByFacility(null, null, null, null))
                 .extracting(FacilityEventCountDto::getFacilityName)
                 .containsExactly("Embu County Referral Hospital", "Kanja Health Centre", "FAC-3");
     }

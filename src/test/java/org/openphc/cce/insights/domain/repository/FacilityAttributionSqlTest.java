@@ -24,7 +24,7 @@ class FacilityAttributionSqlTest {
     /** The patients seen at one facility ID, as the compliance page filters them. */
     private static final String SEEN_AT_FACILITY =
             "pi.patient_id IN (SELECT subject FROM inbound_event_logs WHERE subject != '' AND facility_id != ''"
-                    + " AND status != 'RECEIVED' AND facility_id = ?)";
+                    + " AND status != 'RECEIVED' AND (facility_id = ?))";
     /** Every (patient, facility ID) pair once, as the facility ranking groups them. */
     private static final String PATIENT_FACILITY_PAIRS =
             "(SELECT DISTINCT subject AS patient_id, facility_id AS facility_id FROM inbound_event_logs WHERE subject != ''"
