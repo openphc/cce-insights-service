@@ -179,7 +179,7 @@ public class DeviationRepositoryImpl
                     DSL.field("d." + DEVIATIONS.DETECTED_AT.getName()).as(DEVIATIONS.DETECTED_AT.getName()),
                     DSL.field("pf.facility_id"),
                     DSL.field("d." + DEVIATION_OCCURRED_AT).as(DEVIATION_OCCURRED_AT))
-                  .from(filteredDeviationsSource())
+                  .from(filteredDeviationsSource(facilityId))
                   .where(filteredDeviationsCondition(deviationType, facilityId, protocolDefinitionId,
                           patientId, startDate, endDate))
                   // The id breaks occurred_at ties, so offset paging sees one fixed order and no
@@ -203,7 +203,7 @@ public class DeviationRepositoryImpl
                                         UUID protocolDefinitionId, String patientId,
                                         OffsetDateTime startDate, OffsetDateTime endDate) {
         Long total = dsl.select(DSL.field("count()", Long.class))
-                .from(filteredDeviationsSource())
+                .from(filteredDeviationsSource(facilityId))
                 .where(filteredDeviationsCondition(deviationType, facilityId, protocolDefinitionId,
                         patientId, startDate, endDate))
                 .fetchOne(0, Long.class);
@@ -211,19 +211,24 @@ public class DeviationRepositoryImpl
     }
 
     /**
-     * Deviations with their enrolment, step and the patient's latest facility: the deviations list's
-     * rows. The facility filter is {@link #seenAtFacility}, as on every other page; the latest facility
-     * is only the one shown on the row.
+     * Deviations with their enrolment, step and the patient's facility shown on the row: the
+     * deviations list's rows. With no facility scope it is the patient's latest facility. With one,
+     * it is their latest facility within it ({@link #latestFacilityInScope}), and the inner join is
+     * the facility filter, the same patients as {@link #seenAtFacility} on every other page: a list
+     * filtered to one facility ID never shows a patient's other ID for the same place.
      */
-    private Table<?> filteredDeviationsSource() {
+    private Table<?> filteredDeviationsSource(String facilityId) {
         var d  = deviationsWithOccurrence("d");
         var pi = protocolInstancesWithCanonical("pi");
         var si = finalAs(STEP_INSTANCES, "si");
-        var pf = finalAs(DSL.table("mv_patient_facility_latest"), "pf");   // one row per patient, as the MV intends
-        return d.join(pi).on(DSL.condition("d." + DEV_PROTOCOL_INSTANCE_ID + " = pi.id"))
-                .join(si).on(DSL.condition("d." + DEVIATIONS.STEP_INSTANCE_ID.getName() + " = si.id"))
-                .leftJoin(pf).on(DSL.condition(
-                        "pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName()));
+        var rows = d.join(pi).on(DSL.condition("d." + DEV_PROTOCOL_INSTANCE_ID + " = pi.id"))
+                .join(si).on(DSL.condition("d." + DEVIATIONS.STEP_INSTANCE_ID.getName() + " = si.id"));
+        var onPatient = DSL.condition("pf.patient_id = pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName());
+        if (facilityId == null || facilityId.isEmpty()) {
+            // one row per patient, as the MV intends
+            return rows.leftJoin(finalAs(DSL.table("mv_patient_facility_latest"), "pf")).on(onPatient);
+        }
+        return rows.join(latestFacilityInScope("pf", facilityId)).on(onPatient);
     }
 
     /** The deviations list's filters; a blank filter matches every row. patientId matches part of the ID, case ignored. */
@@ -233,8 +238,8 @@ public class DeviationRepositoryImpl
         String dtype = str(deviationType);
         String pdid  = uuid(protocolDefinitionId);
         String pid   = str(patientId).trim();
+        // The facility filter is the join in filteredDeviationsSource.
         return DSL.condition("? = '' OR d." + DEVIATIONS.DEVIATION_TYPE.getName() + " = ?", dtype, dtype)
-                  .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                   .and(DSL.condition(
                           "toUUIDOrNull(?) IS NULL OR pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() +
                           " = toUUIDOrNull(?)", pdid, pdid))

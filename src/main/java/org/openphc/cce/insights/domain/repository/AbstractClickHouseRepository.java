@@ -330,6 +330,27 @@ public abstract class AbstractClickHouseRepository<T, ID> implements ReadOnlyRep
     }
 
     /**
+     * Each patient seen at a facility in the {@link FacilityScope} {@code facilityId}, once, with the
+     * facility ID in that scope that sent their latest event (by {@code received_at}, as
+     * {@code mv_patient_facility_latest} picks the latest overall): a derived table
+     * {@code (patient_id, facility_id)} aliased {@code alias}. An inner join to it keeps the same
+     * patients as {@link #seenAtFacility}, so a row filtered to a facility never names another.
+     * Values are bound with {@code ?}.
+     *
+     * <p>The aggregate is named {@code latest_facility_id} and renamed a level up: ClickHouse lets a
+     * WHERE clause see the SELECT's aliases, so naming it {@code facility_id} would turn the
+     * WHERE's {@code facility_id} into the aggregate, and the query fails.
+     */
+    protected Table<?> latestFacilityInScope(String alias, String facilityId) {
+        return DSL.table("(SELECT patient_id, latest_facility_id AS facility_id FROM (SELECT "
+                + INBOUND_EVENT_LOGS.SUBJECT.getName() + " AS patient_id, argMax("
+                + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + ", " + INBOUND_EVENT_LOGS.RECEIVED_AT.getName()
+                + ") AS latest_facility_id" + FACILITY_EVENTS + " AND {0} GROUP BY "
+                + INBOUND_EVENT_LOGS.SUBJECT.getName() + ")) " + alias,
+                atFacility(INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId));
+    }
+
+    /**
      * Keeps the rows whose {@code patientIdColumn} is a patient seen at a facility in the
      * {@link FacilityScope} {@code facilityId}, as {@link #patientFacilities} defines it; null or
      * empty keeps every row. A sub-select, not a join, so a patient seen at several facility IDs
