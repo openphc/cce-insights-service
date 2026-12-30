@@ -93,4 +93,44 @@ class FacilityAttributionSqlTest {
         assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
                 .doesNotContain("inbound_event_logs"));
     }
+
+    @Test
+    void theDeviationsListFilteredToAFacility_namesOnlyThatFacilityOnEachRow() {
+        deviations.findFilteredDeviations(null, "FID-07-115018-9", null, null, start, end, 20, 0);
+        deviations.countFilteredDeviations(null, "FID-07-115018-9", null, null, start, end);
+
+        // A patient seen under two IDs for one place shows the filtered one: their latest facility
+        // within the filter, and the same join keeps only the patients seen there.
+        // The aggregate is not named facility_id where the WHERE reads facility_id: ClickHouse would
+        // read the alias there.
+        String latestInScope = "join (SELECT patient_id, latest_facility_id AS facility_id FROM (SELECT subject AS patient_id,"
+                + " argMax(facility_id, received_at) AS latest_facility_id"
+                + " FROM inbound_event_logs WHERE subject != '' AND facility_id != '' AND status != 'RECEIVED'"
+                + " AND (facility_id = ?) GROUP BY subject)) pf on (pf.patient_id = pi.patient_id)";
+        assertThat(sql).hasSize(2).allSatisfy(statement -> assertThat(statement)
+                .contains(latestInScope)
+                .doesNotContain("mv_patient_facility_latest")
+                .doesNotContain("pi.patient_id IN (SELECT subject"));
+        assertThat(bindings).allSatisfy(b -> assertThat(b).contains("FID-07-115018-9"));
+    }
+
+    @Test
+    void theDeviationsListFilteredToACounty_namesTheLatestFacilityInThatCounty() {
+        deviations.findFilteredDeviations(null, FacilityScope.of(null, "Mandera"), null, null, start, end, 20, 0);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("argMax(facility_id, received_at) AS latest_facility_id")
+                .contains("facility_id IN (SELECT fac.facility_id")
+                .doesNotContain("mv_patient_facility_latest"));
+        assertThat(bindings.get(0)).contains("Mandera");
+    }
+
+    @Test
+    void theDeviationsListUnfiltered_namesEachPatientsLatestFacility() {
+        deviations.findFilteredDeviations(null, null, null, null, start, end, 20, 0);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("left outer join mv_patient_facility_latest")
+                .doesNotContain("argMax(facility_id"));
+    }
 }
