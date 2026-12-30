@@ -131,6 +131,33 @@ class PatientTimelineServiceTest {
     }
 
     @Test
+    void aConsentPerformedByThePatient_namesNoPractitioner() {
+        stubEventData("""
+                {"resourceType":"Consent","performer":[{"reference":"Patient/RW-1","display":"Aline Uwase"}]}""");
+
+        assertThat(singleJourneyStep().getPractitioner()).isNull();
+    }
+
+    @Test
+    void onlyAPractitionerReferenceNamesAPractitioner() {
+        // A display with no reference and a RelatedPerson come first: neither is a practitioner.
+        stubEventData("""
+                {"resourceType":"Encounter","participant":[{"individual":{"display":"Front desk"}},
+                  {"individual":{"reference":"RelatedPerson/R-1","display":"Mother"}},
+                  {"individual":{"reference":"Practitioner/P-7","display":"Dr. Jean Habimana"}}]}""");
+
+        assertThat(singleJourneyStep().getPractitioner()).isEqualTo("Dr. Jean Habimana");
+    }
+
+    @Test
+    void anAsserterThatIsNotAPractitioner_namesNoPractitioner() {
+        stubEventData("""
+                {"resourceType":"Condition","asserter":{"reference":"Patient/RW-1"}}""");
+
+        assertThat(singleJourneyStep().getPractitioner()).isNull();
+    }
+
+    @Test
     void transferEncounter_prefersHospitalizationOriginOverDestinationLocation() {
         String fhirJson = """
                 {

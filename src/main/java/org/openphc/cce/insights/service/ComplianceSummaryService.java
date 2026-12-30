@@ -100,7 +100,9 @@ public class ComplianceSummaryService {
                     .complianceRate(effectiveEnrollments > 0
                             ? Math.round((double) effectiveCompliant / effectiveEnrollments * 1000.0) / 10.0
                             : 0.0)
-                    .stepMetrics(stepMetricsFrom(kpis))
+                    // Steps from the live aggregate, not the MV: the MV counts every step, and the
+                    // Transactions cards count mandatory steps only (see stepMetricsFields).
+                    .stepMetrics(stepMetricsFrom(stepInstanceRepository.aggregateStepMetricsAll()))
                     // Deviations from mv_daily_deviation_kpis (clinical OCCURRENCE date, in-window) —
                     // same source/clock as the Deviations page, so the two reconcile. (The compliance
                     // state snapshot's kpis[11..14] counted deviations cumulatively as-of the snapshot
@@ -206,13 +208,14 @@ public class ComplianceSummaryService {
                 .build();
     }
 
-    /** Maps a step-metric aggregate row (from mv_daily_compliance_kpis or aggregateStepMetricsByFacility,
-     *  same column order) into a StepMetrics DTO. */
+    /** Maps a step-metric aggregate row (an aggregateStepMetrics* row: mandatory steps, then the optional
+     *  steps recorded at [10]) into a StepMetrics DTO. */
     private ComplianceSummaryDto.StepMetrics stepMetricsFrom(Object[] a) {
         return ComplianceSummaryDto.StepMetrics.builder()
                 .totalSteps(toLong(a[8])).completed(toLong(a[0])).notStarted(toLong(a[1]))
                 .slaMet(toLong(a[2])).overdue(toLong(a[3])).missed(toLong(a[4])).slaUnjudged(toLong(a[5]))
                 .completedOnTime(toLong(a[6])).completedLate(toLong(a[7]))
+                .optionalRecorded(a.length > 10 ? toLong(a[10]) : 0L)
                 .build();
     }
 
@@ -285,9 +288,16 @@ public class ComplianceSummaryService {
         }
         List<UUID> instanceIds = scoped.stream().map(ProtocolInstance::getId).collect(Collectors.toList());
 
-        // Step metrics — aggregated from the scoped instances' steps (same buckets as
-        // mv_daily_compliance_kpis; see ComplianceSummaryDto.StepMetrics).
-        List<StepInstance> steps = stepInstanceRepository.findByProtocolInstanceIdIn(instanceIds);
+        // Step metrics — aggregated from the scoped instances' mandatory steps (see
+        // ComplianceSummaryDto.StepMetrics). An optional step has no SLA and is made only when
+        // recorded, so it is counted apart.
+        List<StepInstance> allSteps = stepInstanceRepository.findByProtocolInstanceIdIn(instanceIds);
+        List<StepInstance> steps = allSteps.stream()
+                .filter(s -> "must".equals(s.getRequiredBehavior()))
+                .collect(Collectors.toList());
+        long optionalRecorded = allSteps.stream()
+                .filter(s -> !"must".equals(s.getRequiredBehavior()) && s.isCompleted())
+                .count();
         long stepCompleted   = steps.stream().filter(StepInstance::isCompleted).count();
         long stepNotStarted  = steps.stream().filter(s -> s.getStepStatus() == StepStatus.NOT_STARTED).count();
         long stepSlaMet      = steps.stream().filter(s -> s.getSlaStatus() == SlaStatus.MET).count();
@@ -332,6 +342,7 @@ public class ComplianceSummaryService {
                         .slaMet(stepSlaMet).overdue(stepSlaOverdue).missed(stepSlaMissed)
                         .slaUnjudged(stepSlaUnjudged)
                         .completedOnTime(stepOnTime).completedLate(stepLate)
+                        .optionalRecorded(optionalRecorded)
                         .build())
                 .deviationCount((long) devRows.size())
                 .deviationBreakdown(Map.of(

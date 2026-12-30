@@ -28,6 +28,22 @@ class StepInstanceRepositoryImplTest {
     private final ProtocolInstanceRepositoryImpl enrolments = new ProtocolInstanceRepositoryImpl(dsl);
 
     @Test
+    void theTransactionCardsCountOnlyMandatorySteps() {
+        steps.aggregateStepMetricsAll();
+        steps.aggregateStepMetricsByFacility("0302");
+        steps.aggregateStepMetricsByDistrict("Gasabo");
+
+        assertThat(sql).hasSize(3).allSatisfy(statement -> assertThat(statement)
+                // Every step count is of mandatory steps; the optional ones are counted apart.
+                .contains("countIf(si.required_behavior = 'must' AND si.step_status = 'COMPLETED')")
+                .contains("countIf(si.required_behavior = 'must' AND si.step_status != '')")
+                .contains("countIf(si.required_behavior = 'must' AND si.sla_status = 'OVERDUE')")
+                .contains("countIf(si.required_behavior != 'must' AND si.step_status = 'COMPLETED')")
+                // Every enrolment still counts.
+                .contains("uniq(pi.id)"));
+    }
+
+    @Test
     void complianceExportStepsAreReadInOneQueryThatSelectsTheEnrolmentsItself() {
         UUID protocol = UUID.randomUUID();
         OffsetDateTime start = OffsetDateTime.parse("2026-01-01T00:00:00Z");

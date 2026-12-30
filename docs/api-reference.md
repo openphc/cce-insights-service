@@ -95,7 +95,8 @@ Aggregate compliance metrics for a specific protocol across all enrolled patient
       "missed": 110,
       "slaUnjudged": 340,
       "completedOnTime": 560,
-      "completedLate": 120
+      "completedLate": 120,
+      "optionalRecorded": 410
     },
     "deviationCount": 270,
     "deviationBreakdown": {
@@ -106,19 +107,24 @@ Aggregate compliance metrics for a specific protocol across all enrolled patient
 }
 ```
 
-**`stepMetrics` fields** (mirror the `step_*` columns of `mv_daily_compliance_kpis`):
+**`stepMetrics` fields.** Every count but `optionalRecorded` is of **mandatory steps only**
+(`required_behavior = 'must'`): only they have an SLA and are expected of every patient. An optional
+step gets a step instance only when it is recorded, so it would always count as completed and never
+judged. They come from the live step aggregate in every scope (`mv_daily_compliance_kpis` counts every
+step, so it no longer supplies them); the patient counts are unchanged.
 
 | Field | Definition |
 |-------|------------|
-| `totalSteps` | All step instances in scope |
+| `totalSteps` | Mandatory step instances in scope |
 | `completed` | `step_status = COMPLETED` (1.x also counted SKIPPED) |
 | `notStarted` | `step_status = NOT_STARTED` — `completed + notStarted = totalSteps` |
 | `slaMet` | `sla_status = MET` |
 | `overdue` | `sla_status = OVERDUE` — completed late, or still outstanding |
 | `missed` | `sla_status = MISSED` — completed after write-off, or still outstanding |
-| `slaUnjudged` | `sla_status` not set — no threshold reached yet, or an optional step. `slaMet + overdue + missed + slaUnjudged = totalSteps` |
+| `slaUnjudged` | `sla_status` not set — no threshold reached yet. `slaMet + overdue + missed + slaUnjudged = totalSteps` |
 | `completedOnTime` | `COMPLETED + MET` (replaces 1.x `onTime` + `early`) |
 | `completedLate` | `COMPLETED + OVERDUE|MISSED` (replaces 1.x `late`) |
+| `optionalRecorded` | Optional steps (`required_behavior` not `must`) recorded, outside the counts above |
 
 Removed in 2.0.0: `onTime`, `early`, `late`, `due`, `pending`.
 
