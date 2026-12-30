@@ -394,16 +394,13 @@ public class PatientTimelineService {
             MatcherEventLog el = eventMap.get(entry.getValue());
             if (el != null) {
                 PractitionerExtractor.PractitionerRef ref = practitionerByEvent.get(el.getId());
-                String practitioner;
-                if (ref != null) {
-                    // Its display on this event, else a display it has on another event (as the
-                    // practitioner ranking names it), else its ID without "Practitioner/".
-                    practitioner = ref.display() != null ? ref.display()
-                            : practitionerNames.getOrDefault(ref.reference(), ref.label());
-                } else {
-                    // No Practitioner reference: whoever else the event names, if anyone.
-                    practitioner = el.getData() != null ? extractPractitioner(el.getData()) : null;
-                }
+                // Only a Practitioner reference names a practitioner, as on the Practitioner page: an
+                // event whose performer is the patient (a Consent), a related person or an
+                // organisation has none. Its display on this event, else a display it has on another
+                // event (as the practitioner ranking names it), else its ID without "Practitioner/".
+                String practitioner = ref == null ? null
+                        : ref.display() != null ? ref.display()
+                        : practitionerNames.getOrDefault(ref.reference(), ref.label());
                 String facilityId = el.getFacilityId();
                 // Prefer the envelope-sourced facilityname (tibERbu and any future adaptor that
                 // sets it directly) over re-deriving it from the FHIR body. Falls back to the
@@ -472,69 +469,6 @@ public class PatientTimelineService {
     private static String completionTime(StepInstance stepInstance) {
         return stepInstance.isCompleted() && stepInstance.getCompletedAt() != null
                 ? stepInstance.getCompletedAt().toString() : null;
-    }
-
-    /**
-     * Who an event without a Practitioner reference names (a display, or another kind of
-     * reference): Encounter.participant[].individual, Observation.performer[], Condition.asserter.
-     * Events with a Practitioner reference are read by {@link PractitionerExtractor} instead.
-     */
-    private String extractPractitioner(String jsonData) {
-        try {
-            JsonNode root = objectMapper.readTree(jsonData);
-            // Encounter: participant[].individual — prefer Practitioner reference
-            JsonNode participants = root.get("participant");
-            if (participants != null && participants.isArray()) {
-                String fallback = null;
-                for (JsonNode p : participants) {
-                    JsonNode individual = p.get("individual");
-                    if (individual != null) {
-                        String ref = individual.has("reference") ? individual.get("reference").asString() : null;
-                        if (ref != null && ref.startsWith("Practitioner/")) {
-                            return extractDisplayOrReference(individual);
-                        }
-                        if (fallback == null) {
-                            fallback = extractDisplayOrReference(individual);
-                        }
-                    }
-                }
-                if (fallback != null) return fallback;
-            }
-            // Observation: performer[] — prefer Practitioner reference
-            JsonNode performers = root.get("performer");
-            if (performers != null && performers.isArray()) {
-                String fallback = null;
-                for (JsonNode perf : performers) {
-                    String ref = perf.has("reference") ? perf.get("reference").asString() : null;
-                    if (ref != null && ref.startsWith("Practitioner/")) {
-                        return extractDisplayOrReference(perf);
-                    }
-                    if (fallback == null) {
-                        fallback = extractDisplayOrReference(perf);
-                    }
-                }
-                if (fallback != null) return fallback;
-            }
-            // Condition: asserter.display or reference
-            JsonNode asserter = root.get("asserter");
-            if (asserter != null) {
-                String name = extractDisplayOrReference(asserter);
-                if (name != null) return name;
-            }
-        } catch (Exception e) {
-            log.debug("Failed to extract practitioner: {}", e.getMessage());
-        }
-        return null;
-    }
-
-    private String extractDisplayOrReference(JsonNode node) {
-        if (node.has("display")) {
-            return node.get("display").asString();
-        }
-        if (node.has("reference")) {
-            return node.get("reference").asString();
-        }
-        return null;
     }
 
     /**

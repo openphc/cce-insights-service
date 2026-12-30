@@ -117,6 +117,27 @@ class PatientTimelinePractitionerTest {
     }
 
     @Test
+    void aConsentPerformedByThePatient_namesNoPractitioner() {
+        // The patient consenting is the Consent's performer: not a practitioner, as on the Practitioner page.
+        step("vitals", """
+                {"resourceType":"Consent","performer":[{"reference":"Patient/KE-SHRP-C70EFB37","display":"Amina Hassan"}]}""");
+
+        assertThat(journeyRow("vitals").getPractitioner()).isNull();
+    }
+
+    @Test
+    void onlyAPractitionerReferenceNamesAPractitioner_notADisplayOrAnotherKindOfReference() {
+        step("triage", """
+                {"resourceType":"Encounter","participant":[{"individual":{"display":"Front desk"}},
+                  {"individual":{"reference":"RelatedPerson/R-1","display":"Mother"}}]}""");
+        step("diagnosis", """
+                {"resourceType":"Condition","asserter":{"reference":"Patient/KE-SHRP-1"}}""");
+
+        assertThat(journeyRow("triage").getPractitioner()).isNull();
+        assertThat(journeyRow("diagnosis").getPractitioner()).isNull();
+    }
+
+    @Test
     void whenEveryPractitionerIsNamed_noLookupRuns() {
         step("vitals", """
                 {"resourceType":"Observation","performer":[{"reference":"Practitioner/P-9","display":"Eli Mutwiri"}]}""");

@@ -62,7 +62,8 @@ Aggregate compliance metrics for a specific protocol. With `startDate`/`endDate`
       "missed": 110,
       "slaUnjudged": 340,
       "completedOnTime": 560,
-      "completedLate": 120
+      "completedLate": 120,
+      "optionalRecorded": 410
     },
     "deviationCount": 270,
     "deviationBreakdown": {
@@ -73,19 +74,23 @@ Aggregate compliance metrics for a specific protocol. With `startDate`/`endDate`
 }
 ```
 
-**`stepMetrics` fields** (mirror the `step_*` columns of `mv_daily_compliance_kpis`):
+**`stepMetrics` fields.** Every count but `optionalRecorded` is of **mandatory steps only**
+(`required_behavior = 'must'`): only they have an SLA and are expected of every patient. An optional
+step gets a step instance only when it is recorded, so it would always count as completed and never
+judged. `totalEnrollments` still counts every enrolment.
 
 | Field | Definition |
 |-------|------------|
-| `totalSteps` | All step instances in scope |
+| `totalSteps` | Mandatory step instances in scope |
 | `completed` | `step_status = COMPLETED` (1.x also counted SKIPPED) |
 | `notStarted` | `step_status = NOT_STARTED` — `completed + notStarted = totalSteps` |
 | `slaMet` | `sla_status = MET` |
 | `overdue` | `sla_status = OVERDUE` — completed late, or still outstanding |
 | `missed` | `sla_status = MISSED` — completed after write-off, or still outstanding |
-| `slaUnjudged` | `sla_status` not set — no threshold reached yet, or an optional step. `slaMet + overdue + missed + slaUnjudged = totalSteps` |
+| `slaUnjudged` | `sla_status` not set — no threshold reached yet. `slaMet + overdue + missed + slaUnjudged = totalSteps` |
 | `completedOnTime` | `COMPLETED + MET` (replaces 1.x `onTime` + `early`) |
 | `completedLate` | `COMPLETED + OVERDUE|MISSED` (replaces 1.x `late`) |
+| `optionalRecorded` | Optional steps (`required_behavior` not `must`) recorded, outside the counts above |
 
 Removed in 2.0.0: `onTime`, `early`, `late`, `due`, `pending`.
 
@@ -624,9 +629,13 @@ List deviations with filtering, sorting, and pagination.
 Deviations come newest occurrence first; the deviation ID breaks ties, so walking the pages returns each
 deviation once. `pagination.total` is how many deviations the filters match, for a "page X of Y" display.
 `facilityId` filters by [which facility a patient counts under](#which-facility-a-patient-counts-under):
-the deviations of every patient with an event from that facility ID. Each row's `facilityId` is still
-the patient's latest facility (`mv_patient_facility_latest`, read with `FINAL` when
-`CLICKHOUSE_USE_FINAL` is on, so a patient who moved shows once).
+the deviations of every patient with an event from that facility ID (or, with `county`, from a
+facility of that county). Each row's `facilityId` is the patient's latest facility within the filter:
+the facility in the filter that sent their last-received event. So a list filtered to one facility ID
+names only that ID, even for a patient whose events also came under another ID for the same place.
+With no facility or county filter it is the patient's latest facility overall
+(`mv_patient_facility_latest`, read with `FINAL` when `CLICKHOUSE_USE_FINAL` is on, so a patient who
+moved shows once).
 
 **Response: `200 OK`**
 
