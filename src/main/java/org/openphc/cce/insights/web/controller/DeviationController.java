@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.web.controller;
 
+import org.openphc.cce.insights.domain.repository.FacilityScope;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.DeviationAnalyticsService;
 import org.openphc.cce.insights.web.dto.*;
@@ -21,19 +22,21 @@ public class DeviationController {
     public ResponseEntity<ApiResponse<List<DeviationDto>>> getDeviations(
             @RequestParam(required = false) String deviationType,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) UUID protocolDefinitionId,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
             @RequestParam(required = false) String patientId,
             @RequestParam(defaultValue = "50") int limit,
             @RequestParam(required = false) String cursor) {
+        String scope = FacilityScope.of(facilityId, county);
         // The cursor is the offset of the page's first deviation, as the protocol patient list's is.
         int offset = 0;
         if (cursor != null && !cursor.isEmpty()) {
             try { offset = Math.max(0, Integer.parseInt(cursor)); } catch (NumberFormatException ignored) {}
         }
         var page = deviationAnalyticsService.getDeviations(
-                deviationType, facilityId, protocolDefinitionId, patientId, startDate, endDate, limit, offset);
+                deviationType, scope, protocolDefinitionId, patientId, startDate, endDate, limit, offset);
         boolean hasMore = offset + page.items().size() < page.total();
         var pagination = PaginationDto.builder()
                 .limit(limit)
@@ -48,11 +51,13 @@ public class DeviationController {
     public ResponseEntity<ApiResponse<DeviationTrendDto>> getDeviationTrends(
             @RequestParam(defaultValue = "weekly") String interval,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) UUID protocolDefinitionId,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
+        String scope = FacilityScope.of(facilityId, county);
         DeviationTrendDto trends = deviationAnalyticsService.getDeviationTrends(
-                interval, startDate, endDate, facilityId);
+                interval, startDate, endDate, scope);
         return ResponseEntity.ok(ApiResponse.ok(trends));
     }
 
@@ -60,9 +65,10 @@ public class DeviationController {
     public ResponseEntity<ApiResponse<DeviationIntelligenceSummaryDto>> getIntelligenceSummary(
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate,
-            @RequestParam(required = false) String facilityId) {
+            @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county) {
         DeviationIntelligenceSummaryDto summary = deviationAnalyticsService.getIntelligenceSummary(
-                startDate, endDate, facilityId);
+                startDate, endDate, FacilityScope.of(facilityId, county));
         return ResponseEntity.ok(ApiResponse.ok(summary));
     }
 
@@ -70,9 +76,11 @@ public class DeviationController {
     public ResponseEntity<ApiResponse<List<DeviationByActionDto>>> getDeviationsByAction(
             @RequestParam(required = false) UUID protocolDefinitionId,
             @RequestParam(required = false) OffsetDateTime startDate,
-            @RequestParam(required = false) OffsetDateTime endDate) {
+            @RequestParam(required = false) OffsetDateTime endDate,
+            @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county) {
         List<DeviationByActionDto> results = deviationAnalyticsService.getDeviationsByAction(
-                protocolDefinitionId, startDate, endDate);
+                protocolDefinitionId, startDate, endDate, FacilityScope.of(facilityId, county));
         return ResponseEntity.ok(ApiResponse.ok(results));
     }
 
@@ -80,9 +88,11 @@ public class DeviationController {
     public ResponseEntity<ApiResponse<DeviationResolutionDto>> getResolutionRate(
             @RequestParam(required = false) UUID protocolDefinitionId,
             @RequestParam(required = false) OffsetDateTime startDate,
-            @RequestParam(required = false) OffsetDateTime endDate) {
+            @RequestParam(required = false) OffsetDateTime endDate,
+            @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county) {
         DeviationResolutionDto result = deviationAnalyticsService.getResolutionRate(
-                protocolDefinitionId, startDate, endDate);
+                protocolDefinitionId, startDate, endDate, FacilityScope.of(facilityId, county));
         return ResponseEntity.ok(ApiResponse.ok(result));
     }
 }

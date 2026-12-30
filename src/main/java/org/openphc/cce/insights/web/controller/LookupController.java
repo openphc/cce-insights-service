@@ -67,21 +67,52 @@ public class LookupController {
         return pd.getUrl().substring(pd.getUrl().lastIndexOf('/') + 1);
     }
 
+    /**
+     * The facilities that have sent events, by name: each one's ID, name (as the facility ranking
+     * names it, see FacilityNames) and county ({@code district_name} in the facility table; absent
+     * when it has none). The global Facility filter lists these, narrowed to the chosen county.
+     */
     @GetMapping("/facilities")
     @Cacheable(value = "lookups", key = "'facilities'")
     public ResponseEntity<ApiResponse<List<Map<String, String>>>> getFacilities() {
         List<String> facilityIds = matcherEventLogRepository.findDistinctFacilityIds();
-        // Name each facility as the facility ranking does (see FacilityNames); list them by name.
         Map<String, String> nameMap = FacilityNames.byId(matcherEventLogRepository);
+        Map<String, String> countyMap = countiesById();
         List<Map<String, String>> result = facilityIds.stream().map(id -> {
             Map<String, String> map = new LinkedHashMap<>();
             map.put("id", id);
             map.put("name", nameMap.getOrDefault(id, id));
+            if (countyMap.containsKey(id)) map.put("county", countyMap.get(id));
             return map;
         }).sorted(Comparator.comparing((Map<String, String> m) -> m.get("name"), String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(m -> m.get("id")))
           .collect(Collectors.toList());
         return ResponseEntity.ok(ApiResponse.ok(result));
+    }
+
+    /**
+     * The counties of the global County filter: every distinct, non-blank {@code district_name} in
+     * the facility table, trimmed, A to Z. Filtering by one ({@code county=}) keeps the facilities
+     * whose district it is, matched ignoring case.
+     */
+    @GetMapping("/counties")
+    @Cacheable(value = "lookups", key = "'counties'")
+    public ResponseEntity<ApiResponse<List<String>>> getCounties() {
+        List<String> counties = countiesById().values().stream()
+                .distinct()
+                .sorted(String.CASE_INSENSITIVE_ORDER)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(ApiResponse.ok(counties));
+    }
+
+    /** Each registered facility's county, trimmed; facilities without one are left out. */
+    private Map<String, String> countiesById() {
+        Map<String, String> counties = new LinkedHashMap<>();
+        for (Object[] row : matcherEventLogRepository.findRegisteredFacilities()) {
+            String county = (String) row[2];
+            if (county != null && !county.isBlank()) counties.put((String) row[0], county.trim());
+        }
+        return counties;
     }
 
     @GetMapping("/practitioners")

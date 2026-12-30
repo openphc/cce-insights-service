@@ -65,7 +65,27 @@ class MatcherEventLogRepositoryImplTest {
         repository.countByFacility(null, "spice", null, null, null);
 
         assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
-                .contains("iel.facility_id = ?").contains("iel.source = ?"));
+                .doesNotContain("iel.facility_id = ?").contains("iel.source = ?"));
+    }
+
+    @Test
+    void facilityCountsCanBeNarrowedToOneFacility() {
+        repository.countByFacility("FAC-1", null, null, null, null);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("(iel.facility_id = ?)").doesNotContain("FAC-1"));
+        assertThat(bindings.get(0)).contains("FAC-1");
+    }
+
+    @Test
+    void facilityCountsCanBeNarrowedToTheFacilitiesOfOneCounty() {
+        repository.countByFacility(FacilityScope.of(null, "Garissa County"), null, null, null, null);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("iel.facility_id IN (SELECT fac.facility_id FROM facility fac")
+                .contains("WHERE fac.facility_id != '' AND lowerUTF8(trimBoth(fac.district_name)) = lowerUTF8(?))")
+                .doesNotContain("Garissa"));
+        assertThat(bindings.get(0)).contains("Garissa County").doesNotContain("county:Garissa County");
     }
 
     @Test
@@ -79,13 +99,23 @@ class MatcherEventLogRepositoryImplTest {
     }
 
     @Test
+    void facilityCountsCanBeNarrowedToTheFacilitiesWithNoCounty() {
+        repository.countByFacility(FacilityScope.of(null, FacilityScope.NO_COUNTY), null, null, null, null);
+
+        assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
+                .contains("iel.facility_id NOT IN (SELECT fac.facility_id FROM facility fac")
+                .contains("WHERE fac.facility_id != '' AND trimBoth(fac.district_name) != '')")
+                .doesNotContain("__none__"));
+    }
+
+    @Test
     void practitionerCandidatesCanBeNarrowedToOneResourceType() {
         repository.findPractitionerCandidateEvents(null, null, "FAC-1", "Encounter");
 
         assertThat(sql).singleElement().satisfies(statement -> assertThat(statement)
                 .contains("? = '' OR iel.resource_type = ?")
                 .doesNotContain("FAC-1"));
-        assertThat(bindings.get(0)).containsSubsequence("FAC-1", "FAC-1", "Encounter", "Encounter");
+        assertThat(bindings.get(0)).containsSubsequence("FAC-1", "Encounter", "Encounter");
     }
 
     @Test

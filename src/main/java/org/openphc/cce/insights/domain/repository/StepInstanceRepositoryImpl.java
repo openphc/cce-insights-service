@@ -104,7 +104,6 @@ public class StepInstanceRepositoryImpl
     private Table<?> practitionerPairsSubqueryFiltered(OffsetDateTime startDate,
                                                         OffsetDateTime endDate,
                                                         String facilityId) {
-        String fid = str(facilityId);
         var inboundEventLogs = finalAs(INBOUND_EVENT_LOGS, "iel");
         return dsl.select(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()),
@@ -112,9 +111,7 @@ public class StepInstanceRepositoryImpl
                 .from(inboundEventLogs)
                 .where(DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()).ne(""))
                 .and(eventTimeWithin("iel", startDate, endDate))
-                .and(DSL.condition(
-                        "? = '' OR iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName() + " = ?",
-                        fid, fid))
+                .and(atFacility("iel." + INBOUND_EVENT_LOGS.FACILITY_ID.getName(), facilityId))
                 .groupBy(
                     DSL.field("iel." + INBOUND_EVENT_LOGS.SUBJECT.getName()),
                     DSL.field("iel." + INBOUND_EVENT_LOGS.PRACTITIONER_REF.getName()))
@@ -473,7 +470,8 @@ public class StepInstanceRepositoryImpl
     }
 
     @Override
-    public List<Object[]> findCompletionFunnel(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate) {
+    public List<Object[]> findCompletionFunnel(UUID protocolDefId, OffsetDateTime startDate, OffsetDateTime endDate,
+                                               String facilityId) {
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
 
@@ -491,6 +489,7 @@ public class StepInstanceRepositoryImpl
                         "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
                         protocolDefId.toString()))
                 .and(enrolledWithin(startDate, endDate))
+                .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .groupBy(DSL.field("si." + STEP_INSTANCES.ACTION_ID.getName()))
                 .fetch()
                 .map(StepInstanceRepositoryImpl::toFunnelRow);
@@ -640,7 +639,7 @@ public class StepInstanceRepositoryImpl
     }
 
     @Override
-    public List<Object[]> findAtRiskHotspotCounts(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public List<Object[]> findAtRiskHotspotCounts(UUID protocolDefinitionId, OffsetDateTime startDate, OffsetDateTime endDate) {
         var stepInstances = finalAs(STEP_INSTANCES, "si");
         var protocolInstances = finalAs(PROTOCOL_INSTANCES, "pi");
         var patientFacility = patientFacilities("pf");
@@ -664,6 +663,10 @@ public class StepInstanceRepositoryImpl
                 .join(patientFacility).on(DSL.condition("pf.patient_id = " + patientId))
                 .where(DSL.field("pf.facility_id").ne(""))
                 .and(enrolledWithin(startDate, endDate))
+                // One protocol's enrolments when one is chosen; every protocol's otherwise
+                .and(protocolDefinitionId == null ? DSL.noCondition() : DSL.condition(
+                        "pi." + PROTOCOL_INSTANCES.PROTOCOL_DEFINITION_ID.getName() + " = toUUID(?)",
+                        protocolDefinitionId.toString()))
                 .groupBy(DSL.field("pf.facility_id"), DSL.field(patientId))
                 .asTable("per_patient");
 
@@ -750,7 +753,7 @@ public class StepInstanceRepositoryImpl
     }
 
     @Override
-    public Object[] aggregateConsentMetrics(OffsetDateTime startDate, OffsetDateTime endDate) {
+    public Object[] aggregateConsentMetrics(OffsetDateTime startDate, OffsetDateTime endDate, String facilityId) {
         var si = finalAs(STEP_INSTANCES, "si");
         var pi = finalAs(PROTOCOL_INSTANCES, "pi");
         String stepStatus = "si." + STEP_INSTANCES.STEP_STATUS.getName();
@@ -766,6 +769,7 @@ public class StepInstanceRepositoryImpl
                 .join(pi).on(DSL.condition(
                         "si." + STEP_INSTANCES.PROTOCOL_INSTANCE_ID.getName() + " = pi.id"))
                 .where(enrolledWithin(startDate, endDate))
+                .and(seenAtFacility("pi." + PROTOCOL_INSTANCES.PATIENT_ID.getName(), facilityId))
                 .fetchOne();
         return r != null ? r.intoArray() : new Object[]{0L, 0L};
     }

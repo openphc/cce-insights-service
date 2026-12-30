@@ -54,7 +54,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
                 .thenReturn(List.of(ResourceTypeCountDto.builder()
                         .resourceType("Encounter").count(10).build()));
 
-        when(eventVolumeService.getByFacility(any(), any(), any()))
+        when(eventVolumeService.getByFacility(any(), any(), any(), any()))
                 .thenReturn(List.of(
                         FacilityEventCountDto.builder().facilityId("fac-1").totalEvents(5).byResourceType(List.of()).build(),
                         FacilityEventCountDto.builder().facilityId("fac-2").totalEvents(9).byResourceType(List.of()).build(),
@@ -149,7 +149,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
     void getByFacility_passesTheResourceTypeFilter() throws Exception {
         mockMvc.perform(get("/v1/insights/events/by-facility").param("resourceType", "Encounter"))
                 .andExpect(status().isOk());
-        verify(eventVolumeService).getByFacility("Encounter", null, null);
+        verify(eventVolumeService).getByFacility("Encounter", null, null, null);
     }
 
     @Test
@@ -190,7 +190,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
 
     @Test
     void getByFacility_withoutALimitReturnsEveryFacility() throws Exception {
-        when(eventVolumeService.getByFacility(any(), any(), any())).thenReturn(facilities(60));
+        when(eventVolumeService.getByFacility(any(), any(), any(), any())).thenReturn(facilities(60));
 
         mockMvc.perform(get("/v1/insights/events/by-facility"))
                 .andExpect(status().isOk())
@@ -202,7 +202,7 @@ class EventVolumeControllerIT extends AbstractIntegrationTest {
 
     @Test
     void getByFacility_aCursorWithoutALimitGivesAPageOf50() throws Exception {
-        when(eventVolumeService.getByFacility(any(), any(), any())).thenReturn(facilities(60));
+        when(eventVolumeService.getByFacility(any(), any(), any(), any())).thenReturn(facilities(60));
         String body = mockMvc.perform(get("/v1/insights/events/by-facility").param("limit", "5"))
                 .andReturn().getResponse().getContentAsString();
         String next = com.jayway.jsonpath.JsonPath.read(body, "$.pagination.nextCursor");

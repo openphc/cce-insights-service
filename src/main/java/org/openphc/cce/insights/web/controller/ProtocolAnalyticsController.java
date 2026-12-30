@@ -1,5 +1,6 @@
 package org.openphc.cce.insights.web.controller;
 
+import org.openphc.cce.insights.domain.repository.FacilityScope;
 import lombok.RequiredArgsConstructor;
 import org.openphc.cce.insights.service.ProtocolAnalyticsService;
 import org.openphc.cce.insights.web.dto.*;
@@ -28,10 +29,12 @@ public class ProtocolAnalyticsController {
     public ResponseEntity<ApiResponse<StepAnalyticsDto>> getStepAnalytics(
             @PathVariable UUID protocolDefinitionId,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
+        String scope = FacilityScope.of(facilityId, county);
         StepAnalyticsDto analytics = protocolAnalyticsService.getStepAnalytics(
-                protocolDefinitionId, facilityId, startDate, endDate);
+                protocolDefinitionId, scope, startDate, endDate);
         return ResponseEntity.ok(ApiResponse.ok(analytics));
     }
 
@@ -39,10 +42,12 @@ public class ProtocolAnalyticsController {
     public ResponseEntity<ApiResponse<CompletionFunnelDto>> getCompletionFunnel(
             @PathVariable UUID protocolDefinitionId,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
+        String scope = FacilityScope.of(facilityId, county);
         CompletionFunnelDto funnel = protocolAnalyticsService.getCompletionFunnel(
-                protocolDefinitionId, startDate, endDate);
+                protocolDefinitionId, startDate, endDate, scope);
         return ResponseEntity.ok(ApiResponse.ok(funnel));
     }
 
@@ -50,10 +55,12 @@ public class ProtocolAnalyticsController {
     public ResponseEntity<ApiResponse<OutcomeDistributionDto>> getOutcomeDistribution(
             @PathVariable UUID protocolDefinitionId,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
+        String scope = FacilityScope.of(facilityId, county);
         OutcomeDistributionDto distribution = protocolAnalyticsService.getOutcomeDistribution(
-                protocolDefinitionId, startDate, endDate);
+                protocolDefinitionId, startDate, endDate, scope);
         return ResponseEntity.ok(ApiResponse.ok(distribution));
     }
 
@@ -62,10 +69,12 @@ public class ProtocolAnalyticsController {
             @PathVariable UUID protocolDefinitionId,
             @RequestParam(defaultValue = "weekly") String interval,
             @RequestParam(required = false) String facilityId,
+            @RequestParam(required = false) String county,
             @RequestParam(required = false) OffsetDateTime startDate,
             @RequestParam(required = false) OffsetDateTime endDate) {
+        String scope = FacilityScope.of(facilityId, county);
         EnrollmentTrendDto trends = protocolAnalyticsService.getEnrollmentTrends(
-                protocolDefinitionId, interval, startDate, endDate);
+                protocolDefinitionId, interval, startDate, endDate, scope);
         return ResponseEntity.ok(ApiResponse.ok(trends));
     }
 }
