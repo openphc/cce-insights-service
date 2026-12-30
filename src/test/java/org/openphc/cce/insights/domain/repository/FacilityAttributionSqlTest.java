@@ -46,6 +46,21 @@ class FacilityAttributionSqlTest {
     private final OffsetDateTime end = OffsetDateTime.parse("2026-12-22T23:59:59+03:00");
 
     @Test
+    void theTransactionCardsCountOnlyMandatorySteps() {
+        steps.aggregateStepMetrics(protocol, start, end);
+        steps.aggregateStepMetricsAll(start, end);
+
+        assertThat(sql).hasSize(2).allSatisfy(statement -> assertThat(statement)
+                // Every step count is of mandatory steps; the optional ones are counted apart.
+                .contains("countIf(si.required_behavior = 'must' AND si.step_status = 'COMPLETED')")
+                .contains("countIf(si.required_behavior = 'must' AND si.step_status != '')")
+                .contains("countIf(si.required_behavior = 'must' AND si.sla_status = 'OVERDUE')")
+                .contains("countIf(si.required_behavior != 'must' AND si.step_status = 'COMPLETED')")
+                // Every enrolment still counts.
+                .contains("uniq(pi.id)"));
+    }
+
+    @Test
     void theCompliancePageCountsThePatientsSeenAtTheFacilityId() {
         steps.aggregateStepMetricsByProtocolAndFacility(protocol, "FID-07-115006-4", start, end);
         deviations.aggregateDeviationMetricsByProtocolAndFacility(protocol, "FID-07-115006-4", start, end);
