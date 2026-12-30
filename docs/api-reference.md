@@ -629,9 +629,13 @@ List deviations with filtering, sorting, and pagination.
 Deviations come newest occurrence first; the deviation ID breaks ties, so walking the pages returns each
 deviation once. `pagination.total` is how many deviations the filters match, for a "page X of Y" display.
 `facilityId` filters by [which facility a patient counts under](#which-facility-a-patient-counts-under):
-the deviations of every patient with an event from that facility ID. Each row's `facilityId` is still
-the patient's latest facility (`mv_patient_facility_latest`, read with `FINAL` when
-`CLICKHOUSE_USE_FINAL` is on, so a patient who moved shows once).
+the deviations of every patient with an event from that facility ID (or, with `county`, from a
+facility of that county). Each row's `facilityId` is the patient's latest facility within the filter:
+the facility in the filter that sent their last-received event. So a list filtered to one facility ID
+names only that ID, even for a patient whose events also came under another ID for the same place.
+With no facility or county filter it is the patient's latest facility overall
+(`mv_patient_facility_latest`, read with `FINAL` when `CLICKHOUSE_USE_FINAL` is on, so a patient who
+moved shows once).
 
 **Response: `200 OK`**
 

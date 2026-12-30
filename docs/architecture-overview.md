@@ -204,7 +204,7 @@ dsl.select(DSL.field(STEP_INSTANCES.STATE.getName()))
 | `intelligence_deliveries` | ReplacingMergeTree | Intelligence delivery tracking, action type stats, delivery status |
 | `receiver_adaptor` | ReplacingMergeTree | Adaptor registry lookups |
 | `destination_adaptor_mapping` | ReplacingMergeTree | Destination routing configuration |
-| `mv_patient_facility_latest` | AggregatingMV | Latest facility per patient: only the facility shown on each deviation-list row. Facility counts and filters use every facility ID that sent the patient's events (see [api-reference.md](api-reference.md#which-facility-a-patient-counts-under)) |
+| `mv_patient_facility_latest` | AggregatingMV | Latest facility per patient: only the facility shown on each deviation-list row with no facility or county filter (with one, the row shows the patient's latest facility within it). Facility counts and filters use every facility ID that sent the patient's events (see [api-reference.md](api-reference.md#which-facility-a-patient-counts-under)) |
 | `mv_practitioner_summary` | AggregatingMV | Pre-aggregated practitioner analytics |
 | `mv_facility_summary` | AggregatingMV | Pre-aggregated facility summaries |
 
